@@ -34,3 +34,6 @@ Original shaded, articulated character sprites, layered illustrated scenery, exp
 
 ## Real Blender 3D cinema test
 Install Blender 4.2 or newer (standard Windows installer). The studio locates Blender in Program Files or PATH; alternatively set BLENDER_EXE to the executable. Start Nexus Voice Studio, then click Render 10-second 3D test. It creates actual modeled characters, garden geometry, Eevee lighting, camera animation and waveform-driven mouth movement. Output: exports/3d-preview/nexus-3d-preview.mp4 and preview.blend. The separate existing 2D pipeline is retained. This is a procedural 3D prototype, not a finished film-quality character rig. Rendering performance and visual quality must be verified on your machine.
+
+## 2D illustrated character update
+Lio and Pip now use authored Bezier silhouettes, coherent ink outlines, scarf accents, expressive eyes and mouth shapes, articulated limbs, ear and tail movement. This is a vector illustration update, not a claim of independently verified studio-grade artwork. The existing story, voices, effects and MP4 export are unchanged.
