@@ -38,7 +38,7 @@ async function renderFrames(req,res){
 import {normalize} from './public/story.mjs';
 const port=43172;
 const origin='http://127.0.0.1:'+port;
-const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs'};
+const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs','/cues.mjs':'cues.mjs'};
 const mime={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>24000)throw Error('Request too large');}return JSON.parse(s);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
@@ -58,7 +58,7 @@ if(path==='/api/compress'&&req.method==='POST'){if(![origin,'http://localhost:'+
 if(req.method!=='POST'||(req.headers.origin&& ![origin,'http://localhost:'+port].includes(req.headers.origin))||!req.headers['content-type']?.startsWith('application/json'))return send(res,403,{error:'Invalid request'});
 const data=await body(req);
 if(path==='/api/story'){
-const prompt='Create a family-friendly animated short. Return JSON only: {"title":"...","scenes":[{"setting":"forest|space|village","speaker":"Lio|Pip","line":"dialogue","seconds":6,"action":"walk|jump|wave|idle"}]}. Use 3 to 8 scenes, short dialogue, language '+(data.language==='pt'?'Portuguese':'English')+'. Idea: '+String(data.idea||'').slice(0,2000);
+const prompt='Create a family-friendly animated short. Return JSON only: {"title":"...","scenes":[{"setting":"forest|space|village","speaker":"Lio|Pip","line":"dialogue","seconds":6,"action":"walk|jump|wave|idle|clap"}]}. Use 3 to 8 scenes, short dialogue, language '+(data.language==='pt'?'Portuguese':'English')+'. Idea: '+String(data.idea||'').slice(0,2000);
 const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:String(data.model||'qwen3:8b'),prompt,format:'json',stream:false}),signal:AbortSignal.timeout(180000)});
 if(!r.ok)throw Error('Ollama returned '+r.status);return send(res,200,normalize(JSON.parse((await r.json()).response)));
 }
@@ -67,7 +67,7 @@ if(path==='/api/voice'){
  // Reuse the existing Nexus Voice Studio Qwen3-TTS service on this computer.
  const rabbit=data.speaker==='Pip';
  let voice;
- try{voice=await fetch('http://127.0.0.1:8776/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,title:'Cartoon '+(rabbit?'Pip':'Lio'),speaker:rabbit?'Vivian':'Ryan',language:data.language==='pt'?'Portuguese':'English',style:rabbit?'Energetic':'Heartfelt',pace:'Slow',intensity:3,direction:rabbit?'A cheerful, curious cartoon rabbit. Speak clearly, with gentle playful expression and natural pauses.':'A warm, friendly young cartoon lion. Speak gently and clearly, with natural pauses.'}),signal:AbortSignal.timeout(600000)});}
+ try{voice=await fetch('http://127.0.0.1:8776/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,title:'Cartoon '+(rabbit?'Pip':'Lio'),speaker:rabbit?'Vivian':'Ryan',language:data.language==='pt'?'Portuguese':'English',style:rabbit?'Energetic':'Heartfelt',pace:'Natural',intensity:3,direction:rabbit?'A cheerful, curious cartoon rabbit. Speak clearly, with gentle playful expression and natural pauses.':'A warm, friendly young cartoon lion. Speak gently and clearly, with natural pauses.'}),signal:AbortSignal.timeout(600000)});}
  catch(e){throw Error('Cannot reach Nexus Voice Studio on port 8776. Open ELEVEN-LABS-cLONE and run START-AMD.bat first. '+e.message);}
  if(!voice.ok){let detail;try{detail=(await voice.json()).detail;}catch{}throw Error('Nexus Voice Studio: '+(typeof detail==='string'?detail:'Speech request failed ('+voice.status+').'));}
  const wav=Buffer.from(await voice.arrayBuffer());if(wav.length<100||wav.toString('ascii',0,4)!=='RIFF'||wav.toString('ascii',8,12)!=='WAVE')throw Error('Nexus Voice Studio returned invalid WAV audio.');

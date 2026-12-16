@@ -1,0 +1,4 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {actionFor,cues,clapAmount,durationFor} from '../public/cues.mjs';import {colorsEpisode,normalize} from '../public/story.mjs';
+test('dialogue-driven clapping is shared by sound and pose',()=>{const s={line:'Bata palminhas comigo',action:'idle',seconds:5};assert.equal(actionFor(s),'clap');const q=cues(s).filter(x=>x.type==='clap');assert.equal(q.length,3);for(const x of q)assert.equal(clapAmount(s,x.at),1);});
+test('normal speech is compact and audience response gets time',()=>{assert.ok(durationFor({line:'Oi',action:'idle'},2)<2.5);assert.ok(durationFor({line:'Bata palminhas',action:'clap'},2)>3.5);});
+test('pops inside scene, clap survives normalization',()=>{assert.equal(cues({line:'Pop!',seconds:4,effect:'balloons'}).length,3);assert.equal(normalize(colorsEpisode).scenes[1].action,'clap');});

@@ -1,0 +1,14 @@
+export const LEAD=.08;
+export function actionFor(s){return /palminhas|bater (?:as )?mãos|bata (?:as )?palmas|clap/i.test(s.line)?'clap':s.action;}
+export function cues(s){const d=s.seconds, result=[];const add=(type,at)=>{if(at>=0&&at+.15<=d)result.push({type,at});};
+if(actionFor(s)==='clap'){const start=Math.max(.45,d-1.8);for(let j=0;j<3;j++)add('clap',start+j*.48);}
+if(s.effect==='bubbles'||s.effect==='balloons'){const start=Math.max(.4,d-1.5);for(let j=0;j<3;j++)add('pop',start+j*.4);}
+if(s.effect==='duck')for(let j=0;j<3;j++)add('quack',.65+j*.48);
+if(s.effect==='frog')for(let j=0;j<3;j++)add('boing',.65+j*1.57);
+if(s.effect==='stars'||s.effect==='rainbow')add('chime',.5);
+if(actionFor(s)==='jump'&&s.effect!=='frog')for(let t=.63;t<d-.2;t+=Math.PI/2.5)add('boing',t);
+return result.sort((a,b)=>a.at-b.at);}
+export function clapAmount(s,t){let v=0;for(const q of cues(s))if(q.type==='clap')v=Math.max(v,Math.max(0,1-Math.abs(t-q.at)/.19));return v;}
+export function durationFor(s,speech){const action=actionFor(s);const extra=action==='clap'?1.85:/vou esperar|wait for you/i.test(s.line)?2.5:.24;return Math.ceil((LEAD+speech+extra)*24)/24;}
+export function trimSpeech(context,b){const p=b.getChannelData(0),step=Math.max(1,Math.floor(b.sampleRate*.012));let first=-1,last=0;for(let i=0;i<p.length;i+=step){let sum=0,n=0;for(let j=i;j<Math.min(p.length,i+step);j++){sum+=p[j]*p[j];n++;}if(Math.sqrt(sum/n)>.008){if(first<0)first=i;last=i+n;}}if(first<0)return b;const pad=Math.floor(b.sampleRate*.065),a=Math.max(0,first-pad),z=Math.min(b.length,last+pad);const trimmed=context.createBuffer(b.numberOfChannels,z-a,b.sampleRate);for(let c=0;c<b.numberOfChannels;c++)trimmed.copyToChannel(b.getChannelData(c).subarray(a,z),c);return trimmed;}
+export function sound(context,type,when){const duration={clap:.115,pop:.12,quack:.19,boing:.20,chime:.30}[type]||.1;const rate=context.sampleRate,n=Math.ceil(duration*rate),b=context.createBuffer(1,n,rate),p=b.getChannelData(0);let seed=17,prev=0,phase=0;for(let i=0;i<n;i++){const t=i/rate;seed=(Math.imul(seed,1664525)+1013904223)>>>0;const noise=seed/4294967296*2-1;const attack=Math.min(1,t/.003),tail=Math.min(1,(duration-t)/.015);let v=0;if(type==='clap'){v=(noise-prev*.65)*Math.exp(-t*47)*.32;}else if(type==='pop'){phase+=2*Math.PI*(160+550*Math.exp(-t*38))/rate;v=(.23*Math.sin(phase)+.14*noise)*Math.exp(-t*45);}else if(type==='quack'){phase+=2*Math.PI*(210+85*Math.sin(t*18))/rate;v=(Math.sin(phase)+.35*Math.sin(phase*3))*.11*Math.exp(-t*12);}else if(type==='boing'){phase+=2*Math.PI*(170+320*Math.exp(-t*10))/rate;v=Math.sin(phase)*.10*Math.exp(-t*15);}else v=(Math.sin(t*2*Math.PI*880)+.4*Math.sin(t*2*Math.PI*1320))*.08*Math.exp(-t*13);p[i]=v*attack*tail;prev=noise;}const node=context.createBufferSource();node.buffer=b;node.connect(context.destination);node.start(when);return node;}

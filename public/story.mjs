@@ -21,7 +21,7 @@ export const colorsEpisode={
       "setting": "forest",
       "speaker": "Pip",
       "line": "Eu sou a Pip! Bata palminhas comigo. Uma, duas, três!",
-      "action": "jump",
+      "action": "clap",
       "effect": "hearts",
       "label": "1  2  3",
       "seconds": 11
@@ -280,6 +280,6 @@ export const colorsEpisode={
     }
   ]
 };
-export function normalize(x){if(!x||!Array.isArray(x.scenes)||!x.scenes.length)throw Error('No scenes in story');return {language:x.language==='pt'?'pt':'en',title:String(x.title||'Untitled').slice(0,100),scenes:x.scenes.slice(0,80).map(s=>({setting:['forest','space','village','meadow','pond','garden'].includes(s.setting)?s.setting:'forest',speaker:s.speaker==='Pip'?'Pip':'Lio',line:String(s.line||'').slice(0,180),effect:['sun','hearts','stars','butterfly','flowers','duck','bubbles','leaves','frog','rainbow'].includes(s.effect)?s.effect:'',label:String(s.label||'').slice(0,30),seconds:Math.max(3,Math.min(20,Number(s.seconds)||6)),action:['walk','jump','wave','idle'].includes(s.action)?s.action:'idle'}))};}
+export function normalize(x){if(!x||!Array.isArray(x.scenes)||!x.scenes.length)throw Error('No scenes in story');return {language:x.language==='pt'?'pt':'en',title:String(x.title||'Untitled').slice(0,100),scenes:x.scenes.slice(0,80).map(s=>({setting:['forest','space','village','meadow','pond','garden'].includes(s.setting)?s.setting:'forest',speaker:s.speaker==='Pip'?'Pip':'Lio',line:String(s.line||'').slice(0,180),effect:['sun','hearts','stars','butterfly','flowers','duck','bubbles','balloons','leaves','frog','rainbow'].includes(s.effect)?s.effect:'',label:String(s.label||'').slice(0,30),seconds:Math.max(.25,Math.min(120,Number(s.seconds)||6)),action:['walk','jump','wave','idle','clap'].includes(s.action)?s.action:'idle'}))};}
 export function total(story){return story.scenes.reduce((a,s)=>a+s.seconds,0)}
 export function at(story,t){let start=0;for(let i=0;i<story.scenes.length;i++){const s=story.scenes[i];if(t<start+s.seconds||i===story.scenes.length-1)return {s,i,local:Math.max(0,t-start),start};start+=s.seconds;}}
