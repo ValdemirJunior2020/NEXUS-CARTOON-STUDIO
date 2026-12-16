@@ -71,4 +71,5 @@ send(res,404,{error:'Not found'});
 }catch(e){send(res,500,{error:e.message});}
 });
 server.on('error',err=>{console.error(err.code==='EADDRINUSE'?'Port '+port+' is already occupied. Close the other server before restarting.':err.message);process.exitCode=1;});
+server.on('error',error=>{console.error(error.code==='EADDRINUSE'?'Cartoon Studio port '+port+' is already in use. Close the existing studio process before restarting.':error.message);process.exitCode=1;});
 server.listen(port,'127.0.0.1',()=>console.log('Nexus Cartoon Studio: '+origin));
