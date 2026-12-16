@@ -1,6 +1,6 @@
 import {demo,demoPt,colorsEpisode,normalize,total,at} from './story.mjs';
 import {paintEffects} from './effects.mjs';
-import {background,actor} from './art.mjs';
+import {background,actor,foreground} from './art.mjs';
 const $=id=>document.getElementById(id), canvas=$('screen'),ctx=canvas.getContext('2d');
 let story=structuredClone(colorsEpisode), time=0, playing=false, busy=false, last=0, audio=null, buffers=[], source=null, recorder=null, chunks=[], destination=null, currentScene=-1;
 let finishedVideo=null, rawVideo=null;
@@ -11,9 +11,10 @@ function draw(){const {s,i,local}=at(story,time);background(ctx,s.setting,story.
 ctx.save();const zoom=1+.035*(.5-.5*Math.cos(Math.min(1,local/Math.max(1,s.seconds))*Math.PI));ctx.translate(640,365);ctx.scale(zoom,zoom);ctx.translate(-640,-365);
 paintEffects(ctx,s,local);
 actor(ctx,405,435,'Lio',local,s.speaker==='Lio'?s.action:'idle',s.speaker==='Lio'?mouthLevel(i,local):0,s.speaker==='Lio');
-actor(ctx,875,435,'Pip',local,s.speaker==='Pip'?s.action:'idle',s.speaker==='Pip'?mouthLevel(i,local):0,s.speaker==='Pip');ctx.restore();
+actor(ctx,875,435,'Pip',local,s.speaker==='Pip'?s.action:'idle',s.speaker==='Pip'?mouthLevel(i,local):0,s.speaker==='Pip');foreground(ctx,s.setting,local);ctx.restore();
 const fade=Math.min(1,local/.28);if(i>0&&fade<1){ctx.fillStyle='rgba(255,244,220,'+((1-fade)*.20)+')';ctx.fillRect(0,0,1280,615);}
-ctx.fillStyle='#101222dd';ctx.fillRect(0,615,1280,105);ctx.fillStyle='#f6d78c';ctx.font='bold 21px system-ui';ctx.textAlign='center';ctx.fillText(s.speaker.toUpperCase(),640,644);ctx.fillStyle='#fff';ctx.font='27px system-ui';let words=s.line.split(/\s+/),lines=[''];for(const w of words){let n=lines.length-1;if(ctx.measureText(lines[n]+' '+w).width>1140&&lines[n])lines.push(w);else lines[n]+=(lines[n]?' ':'')+w;}lines.slice(0,2).forEach((v,j)=>ctx.fillText(v,640,675+j*30,1140));ctx.fillStyle='#fff9';ctx.textAlign='left';ctx.font='16px system-ui';ctx.fillText('NEXUS ORIGINAL • '+(i+1)+' / '+story.scenes.length,24,32);
+// Clean picture-first presentation; optional captions, no debug watermark.
+if($('captions').checked){ctx.font='bold 25px system-ui';ctx.textAlign='center';let words=s.line.split(/\s+/),lines=[''];for(const w of words){let n=lines.length-1;if(ctx.measureText(lines[n]+' '+w).width>1070&&lines[n])lines.push(w);else lines[n]+=(lines[n]?' ':'')+w;}const shown=lines.slice(0,2),top=680-shown.length*30;ctx.fillStyle='#243348b8';ctx.beginPath();ctx.roundRect(70,top-15,1140,shown.length*30+26,18);ctx.fill();ctx.fillStyle='#fff';shown.forEach((v,j)=>ctx.fillText(v,640,top+12+j*30,1070));}
 $('seek').value=time;$('clock').textContent=Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0');if(!busy||playing)document.querySelectorAll('.scene').forEach((el,j)=>el.classList.toggle('active',j===i));}
 function stopAudio(){if(source){try{source.stop()}catch{}source=null;}currentScene=-1;}
 async function initAudio(){if(!audio){audio=new AudioContext();destination=audio.createMediaStreamDestination();}await audio.resume();}
@@ -76,6 +77,8 @@ $('downloadFinished').onclick=()=>{if(finishedVideo)download(finishedVideo,'nexu
 $('save').onclick=()=>download(new Blob([JSON.stringify(story,null,2)],{type:'application/json'}),'nexus-project.json');$('open').onchange=async()=>{try{if(busy)return;story=normalize(JSON.parse(await $('open').files[0].text()));$('language').value=story.language;refresh();say('Project loaded.');}catch(e){say(e.message);}};
 fetch('/api/status').then(r=>r.json()).then(s=>{$('status').textContent=(s.models.length?'● Ollama online':'○ Ollama offline')+' · '+(s.voice?'Nexus AI voices ready':'Start Nexus Voice Studio')+' · No CUDA';if(s.models.length){$('model').replaceChildren(...s.models.map(n=>new Option(n,n)));if(s.models.includes('qwen3:8b'))$('model').value='qwen3:8b';}}).catch(()=>{$('status').textContent='Local server unavailable';});
 refresh();
+$('captions').onchange=()=>draw();
+$('saveFrame').onclick=()=>{draw();canvas.toBlob(b=>{if(b)download(b,'nexus-cartoon-quality.png');},'image/png');};
 
 let cinemaApproved=false,cinemaBusy=false;
 async function checkAssets(){try{const r=await fetch('/api/3d/assets');const assets=await r.json();const ready=['lio','pip','environment'].every(k=>assets[k]?.length===1);$('assetStatus').textContent=['lio','pip','environment'].map(k=>k+': '+(assets[k]?.join(', ')||'missing')).join(' | ');$('still3d').disabled=!ready||cinemaBusy;return ready;}catch(e){$('assetStatus').textContent=e.message;return false;}}
