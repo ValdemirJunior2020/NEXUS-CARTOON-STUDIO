@@ -25,3 +25,6 @@ Speech is mandatory for MP4 rendering and preview playback; silent speech or sil
 
 ## Nexus Voice Studio (replaces Windows SAPI)
 Start the existing ELEVEN-LABS-cLONE project with START-AMD.bat. Its Qwen3-TTS API must be available at http://127.0.0.1:8776. Cartoon Studio calls /api/speech locally, using Ryan for Lio and Vivian for Pip, with slow expressive delivery and Portuguese or English. No Windows language pack is needed. The first voice model load may download weights. Keep both servers running. AMD ROCm compatibility is governed by the Voice Studio setup. Voice Studio saves generated takes in its own audios folder.
+
+## Lio e Pip: O Jardim das Cores
+Original Brazilian Portuguese toddler episode, 30 scenes of 11 seconds (5:30 minimum before voice-based extensions). Default project. Original Canvas effects include butterflies, flowers, ducklings, frogs, bubbles, rainbows and gentle sparkles. Original quiet synthesized music is mixed into the MP4. Repeated dialogue reuses voice takes in a generation session. Export supports up to ten minutes, with a 650 MB JPEG frame budget; keep both local services running. Effects are original Canvas implementations, not imported Effekseer/OpenVDB. The full episode requires local Qwen3-TTS rendering and Windows acceptance testing.
