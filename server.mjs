@@ -4,6 +4,24 @@ import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
+import {createRequire} from 'node:module';
+import {createWriteStream} from 'node:fs';
+import {pipeline} from 'node:stream/promises';
+import {Transform} from 'node:stream';
+const require=createRequire(import.meta.url);
+function ffmpegPath(){try{return require('ffmpeg-static')||'ffmpeg';}catch{return 'ffmpeg';}}
+let converting=false;
+async function compress(req,res){
+ if(converting)return send(res,409,{error:'Another video is being compressed.'});
+ converting=true;let dir;try{
+ dir=await mkdtemp(join(tmpdir(),'nexus-video-'));const input=join(dir,'input.webm'),output=join(dir,'output.mp4');let size=0;
+ await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>200*1024*1024)return cb(Error('Recording exceeds 200 MB. Use a shorter cartoon.'));cb(null,chunk);}}),createWriteStream(input));
+ if(!size)throw Error('Empty recording. Please render again.');
+ await new Promise((resolve,reject)=>{const p=spawn(ffmpegPath(),['-hide_banner','-loglevel','error','-nostdin','-y','-i',input,'-map','0:v:0','-map','0:a:0?','-vf','scale=854:480:force_original_aspect_ratio=decrease:force_divisible_by=2','-r','24','-c:v','libx264','-preset','fast','-crf','24','-maxrate','900k','-bufsize','1800k','-pix_fmt','yuv420p','-c:a','aac','-b:a','64k','-ac','1','-movflags','+faststart',output],{windowsHide:true});let err='';const timer=setTimeout(()=>p.kill(),180000);p.stderr.on('data',d=>{err=(err+d).slice(-4000);});p.once('error',e=>{clearTimeout(timer);reject(Error(e.code==='ENOENT'?'FFmpeg missing. Run npm install and restart the studio.':e.message));});p.once('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('MP4 compression failed: '+(err||'encoder stopped')));});});
+ const mp4=await readFile(output);res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':mp4.length,'Cache-Control':'no-store'});res.end(mp4);
+ }finally{converting=false;if(dir)await rm(dir,{recursive:true,force:true}).catch(()=>{});}
+}
+
 import {normalize} from './public/story.mjs';
 const port=8791;
 const origin='http://127.0.0.1:'+port;
@@ -17,6 +35,7 @@ if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)
 const path=new URL(req.url,origin).pathname;
 if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];res.writeHead(200,{'Content-Type':mime[f.split('.').pop()]});return res.end(await readFile(new URL('./public/'+f,import.meta.url)));}
 if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}return send(res,200,{models,platform:process.platform,voice:process.platform==='win32'});}
+if(path==='/api/compress'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||!req.headers['content-type']?.startsWith('video/webm'))return send(res,403,{error:'Invalid local video request'});return await compress(req,res);}
 if(req.method!=='POST'||(req.headers.origin&& ![origin,'http://localhost:'+port].includes(req.headers.origin))||!req.headers['content-type']?.startsWith('application/json'))return send(res,403,{error:'Invalid request'});
 const data=await body(req);
 if(path==='/api/story'){
