@@ -40,3 +40,6 @@ Lio and Pip now use authored Bezier silhouettes, coherent ink outlines, scarf ac
 
 ## Illustrated 2D production mode
 The default pipeline uses original vector character silhouettes, cached picture-book landscapes, varied plants, trees, houses, pond and sky, animated foreground accents and optional captions. Save a PNG of any preview frame without generating audio or rendering the full episode. Blender is optional and not required for 2D export. Existing local TTS, story generation and MP4 pipeline are retained. Visual quality is subjective and requires review of actual rendered output.
+
+## Ready-to-render educational library
+Ten original Brazilian Portuguese preschool episodes: colors, counting, animals, shapes, fruits, movement, emotions, hygiene, nature and bedtime. Each button invokes the existing voice, animation, effects and MP4 render pipeline; no Ollama story generation required. The existing original 30-scene episode remains available. Short curated episodes have 12 scenes each; duration depends on generated speech. Colors and character shading have been refreshed without replacing the animation rig.

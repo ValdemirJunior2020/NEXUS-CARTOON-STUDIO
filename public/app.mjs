@@ -1,4 +1,5 @@
 import {demo,demoPt,colorsEpisode,normalize,total,at} from './story.mjs';
+import {episodes} from './library.mjs';
 import {paintEffects} from './effects.mjs';
 import {background,actor,foreground} from './art.mjs';
 import {LEAD,actionFor,cues,clapAmount,durationFor,trimSpeech,sound} from './cues.mjs';
@@ -25,7 +26,7 @@ function tick(now){if(!playing)return;time+=Math.min(.2,(now-last)/1000);last=no
 function stop(){playing=false;stopAudio();$('play').textContent='▶ Play';if(recorder&&recorder.state==='recording')recorder.stop();}
 async function play(){if(playing){stop();return;}if(time>=total(story))time=0;await initAudio();playing=true;last=performance.now();$('play').textContent='Ⅱ Pause';requestAnimationFrame(tick);}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function refresh(){stop();time=0;buffers=[];$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
+function refresh(){stop();time=0;buffers=[];finishedVideo=null;rawVideo=null;$('downloadFinished').disabled=true;$('retryMp4').hidden=true;$('retryMp4').disabled=true;$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
 async function task(fn){if(busy)return;busy=true;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){say(e.message);}finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);$('downloadFinished').disabled=!finishedVideo;$('retryMp4').hidden=!rawVideo;$('retryMp4').disabled=!rawVideo;$('download3d').disabled=$('video3d').hidden;}}
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error((await r.json()).error);return r;}
 $('generate').onclick=()=>task(async()=>{stop();say('Local AI director is writing…');story=normalize({...await (await post('/api/story',{idea:$('idea').value,model:$('model').value,language:$('language').value})).json(),language:$('language').value});refresh();say('Storyboard ready. Edit any scene.');});
@@ -60,7 +61,7 @@ async function exportAudio(seconds){
  const rendered=await offline.startRendering();const samples=rendered.getChannelData(0);let peak=0;for(let i=0;i<samples.length;i++)peak=Math.max(peak,Math.abs(samples[i]));if(peak<.005)throw Error('Audio mix is silent; export stopped.');return wavBlob(samples,rate);
 }
 function jpeg(c){return new Promise((resolve,reject)=>c.toBlob(b=>b&&b.size?resolve(b):reject(Error('Could not draw video frame')),'image/jpeg',.55));}
-$('export').onclick=()=>task(async()=>{
+async function renderVideo(){
  finishedVideo=null;rawVideo=null;stop();await prepareVoices();const previous=time;
  const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
  try{
@@ -72,10 +73,11 @@ $('export').onclick=()=>task(async()=>{
  const video=new Blob(frames,{type:'application/octet-stream'});const prefix=new ArrayBuffer(4);new DataView(prefix).setUint32(0,audio.size,false);
  rawVideo=new Blob([prefix,audio,video],{type:'application/octet-stream'});await compressVideo();
  }finally{time=previous;draw();controls.forEach((c,i)=>c.disabled=old[i]);}
-});
+}
+$('export').onclick=()=>task(renderVideo);
 async function compressVideo(){say('Encoding compressed MP4 with FFmpeg…');const r=await fetch('/api/render-frames',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:rawVideo});if(!r.ok)throw Error((await r.json()).error+' Click Retry MP4.');const result=await r.blob();if(result.type!=='video/mp4'||!result.size)throw Error('No MP4 returned. Retry encoding.');finishedVideo=result;rawVideo=null;say('MP4 ready: '+(result.size/1048576).toFixed(2)+' MB. Click Download Finished Video. '+(buffers.length?'Dialogue included.':'Silent video: prepare voices for dialogue.'));}
 $('retryMp4').onclick=()=>task(async()=>{if(rawVideo)await compressVideo();});
-$('downloadFinished').onclick=()=>{if(finishedVideo)download(finishedVideo,'nexus-cartoon-whatsapp.mp4');};
+$('downloadFinished').onclick=()=>{if(finishedVideo)download(finishedVideo,story.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').toLowerCase()+'.mp4');};
 $('save').onclick=()=>download(new Blob([JSON.stringify(story,null,2)],{type:'application/json'}),'nexus-project.json');$('open').onchange=async()=>{try{if(busy)return;story=normalize(JSON.parse(await $('open').files[0].text()));$('language').value=story.language;refresh();say('Project loaded.');}catch(e){say(e.message);}};
 fetch('/api/status').then(r=>r.json()).then(s=>{$('status').textContent=(s.models.length?'● Ollama online':'○ Ollama offline')+' · '+(s.voice?'Nexus AI voices ready':'Start Nexus Voice Studio')+' · No CUDA';if(s.models.length){$('model').replaceChildren(...s.models.map(n=>new Option(n,n)));if(s.models.includes('qwen3:8b'))$('model').value='qwen3:8b';}}).catch(()=>{$('status').textContent='Local server unavailable';});
 refresh();
@@ -90,3 +92,6 @@ async function cinema(mode){if(cinemaBusy||busy)return;if(mode==='video'&&!cinem
 $('still3d').onclick=()=>cinema('still');$('preview3d').onclick=()=>cinema('video');
 $('download3d').onclick=async()=>{const r=await fetch('/api/3d/video');if(r.ok)download(await r.blob(),'nexus-3d-preview.mp4');};
 checkAssets();
+
+// Every episode is prewritten; one click runs the existing complete voice and MP4 pipeline.
+for(const [i,ep] of episodes.entries()){const button=document.createElement('button');button.className='episode-btn';button.textContent=String(i+1).padStart(2,'0')+' '+ep.icon+' '+ep.title.replace('Lio e Pip: ','');button.title='Gerar vídeo completo em português';button.onclick=()=>task(async()=>{if(cinemaBusy)throw Error('Aguarde o render 3D terminar.');story=normalize(structuredClone(ep));$('language').value='pt';refresh();say('Gerando: '+ep.title);await renderVideo();});$('episodeLibrary').append(button);}
