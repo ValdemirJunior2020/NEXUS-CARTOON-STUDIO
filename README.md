@@ -28,3 +28,6 @@ Start the existing ELEVEN-LABS-cLONE project with START-AMD.bat. Its Qwen3-TTS A
 
 ## Lio e Pip: O Jardim das Cores
 Original Brazilian Portuguese toddler episode, 30 scenes of 11 seconds (5:30 minimum before voice-based extensions). Default project. Original Canvas effects include butterflies, flowers, ducklings, frogs, bubbles, rainbows and gentle sparkles. Original quiet synthesized music is mixed into the MP4. Repeated dialogue reuses voice takes in a generation session. Export supports up to ten minutes, with a 650 MB JPEG frame budget; keep both local services running. Effects are original Canvas implementations, not imported Effekseer/OpenVDB. The full episode requires local Qwen3-TTS rendering and Windows acceptance testing.
+
+## Storybook visual upgrade
+Original shaded, articulated character sprites, layered illustrated scenery, expressive eyes, ears, tails, speech mouths, soft shadows, subtle camera motion and cached backgrounds. The Canvas renderer remains CPU-friendly; no new dependencies. This is enhanced 2D artwork with dimensional shading, not Blender 3D or AI-generated image assets. Existing Qwen voices and MP4 export remain intact.

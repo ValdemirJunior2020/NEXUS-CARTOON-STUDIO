@@ -37,7 +37,7 @@ async function renderFrames(req,res){
 import {normalize} from './public/story.mjs';
 const port=43172;
 const origin='http://127.0.0.1:'+port;
-const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs'};
+const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs'};
 const mime={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>24000)throw Error('Request too large');}return JSON.parse(s);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
