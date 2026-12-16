@@ -15,3 +15,5 @@ See ENGINES.md. External engines are not installed or bundled. Validate licenses
 
 ## Tests
 npm test checks scene timing and input normalization. Browser export, SAPI and AMD behavior require Windows acceptance testing.
+
+Recording prefers native MP4 when the browser supports it, otherwise WebM. The local compressor accepts both formats. An invalid or truncated capture must be rendered again; retrying compression alone cannot restore missing frames.
