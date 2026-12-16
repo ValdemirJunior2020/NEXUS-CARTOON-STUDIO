@@ -28,7 +28,7 @@ if(path==='/api/voice'){
 if(process.platform!=='win32')throw Error('Windows speech engine required');
 const dir=await mkdtemp(join(tmpdir(),'nexus-'));try{
 await writeFile(join(dir,'line.txt'),String(data.line||'').slice(0,300),'utf8');
-const script="Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate="+(data.speaker==='Pip'?2:0)+"; $s.SetOutputToWaveFile((Join-Path (Get-Location) 'line.wav')); $s.Speak([IO.File]::ReadAllText((Join-Path (Get-Location) 'line.txt'))); $s.Dispose()";
+const script="Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate="+(data.speaker==='Pip'?2:0)+(data.language==='pt'?"; $v=$s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pt-BR' } | Select-Object -First 1; if (-not $v) { throw 'Install a Brazilian Portuguese Windows SAPI voice (pt-BR) before preparing Portuguese dialogue.' }; $s.SelectVoice($v.VoiceInfo.Name)":"")+"; $s.SetOutputToWaveFile((Join-Path (Get-Location) 'line.wav')); $s.Speak([IO.File]::ReadAllText((Join-Path (Get-Location) 'line.txt'))); $s.Dispose()";
 await new Promise((ok,fail)=>{const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{cwd:dir,windowsHide:true});let err='';p.stderr.on('data',x=>err+=x);p.on('error',fail);p.on('close',c=>c===0?ok():fail(Error(err||'Voice failed')));setTimeout(()=>p.kill(),20000).unref();});
 const wav=await readFile(join(dir,'line.wav'));res.writeHead(200,{'Content-Type':'audio/wav'});return res.end(wav);
 }finally{await rm(dir,{recursive:true,force:true});}}
