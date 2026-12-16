@@ -35,7 +35,7 @@ async function renderFrames(req,res){
 }
 
 import {normalize} from './public/story.mjs';
-const port=8791;
+const port=43172;
 const origin='http://127.0.0.1:'+port;
 const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs'};
 const mime={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
@@ -70,4 +70,5 @@ if(path==='/api/voice'){
 send(res,404,{error:'Not found'});
 }catch(e){send(res,500,{error:e.message});}
 });
+server.on('error',err=>{console.error(err.code==='EADDRINUSE'?'Port '+port+' is already occupied. Close the other server before restarting.':err.message);process.exitCode=1;});
 server.listen(port,'127.0.0.1',()=>console.log('Nexus Cartoon Studio: '+origin));
