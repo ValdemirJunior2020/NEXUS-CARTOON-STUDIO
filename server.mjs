@@ -1,0 +1,38 @@
+import http from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {tmpdir} from 'node:os';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {normalize} from './public/story.mjs';
+const port=8791;
+const origin='http://127.0.0.1:'+port;
+const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css'};
+const mime={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
+async function body(req){let s='';for await(const c of req){s+=c;if(s.length>24000)throw Error('Request too large');}return JSON.parse(s);}
+function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
+const server=http.createServer(async(req,res)=>{
+try{
+if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)return send(res,403,{error:'Local access only'});
+const path=new URL(req.url,origin).pathname;
+if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];res.writeHead(200,{'Content-Type':mime[f.split('.').pop()]});return res.end(await readFile(new URL('./public/'+f,import.meta.url)));}
+if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}return send(res,200,{models,platform:process.platform,voice:process.platform==='win32'});}
+if(req.method!=='POST'||(req.headers.origin&& ![origin,'http://localhost:'+port].includes(req.headers.origin))||!req.headers['content-type']?.startsWith('application/json'))return send(res,403,{error:'Invalid request'});
+const data=await body(req);
+if(path==='/api/story'){
+const prompt='Create a family-friendly animated short. Return JSON only: {"title":"...","scenes":[{"setting":"forest|space|village","speaker":"Lio|Pip","line":"dialogue","seconds":6,"action":"walk|jump|wave|idle"}]}. Use 3 to 8 scenes, short dialogue, language '+(data.language==='pt'?'Portuguese':'English')+'. Idea: '+String(data.idea||'').slice(0,2000);
+const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:String(data.model||'qwen3:8b'),prompt,format:'json',stream:false}),signal:AbortSignal.timeout(180000)});
+if(!r.ok)throw Error('Ollama returned '+r.status);return send(res,200,normalize(JSON.parse((await r.json()).response)));
+}
+if(path==='/api/voice'){
+if(process.platform!=='win32')throw Error('Windows speech engine required');
+const dir=await mkdtemp(join(tmpdir(),'nexus-'));try{
+await writeFile(join(dir,'line.txt'),String(data.line||'').slice(0,300),'utf8');
+const script="Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate="+(data.speaker==='Pip'?2:0)+"; $s.SetOutputToWaveFile((Join-Path (Get-Location) 'line.wav')); $s.Speak([IO.File]::ReadAllText((Join-Path (Get-Location) 'line.txt'))); $s.Dispose()";
+await new Promise((ok,fail)=>{const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{cwd:dir,windowsHide:true});let err='';p.stderr.on('data',x=>err+=x);p.on('error',fail);p.on('close',c=>c===0?ok():fail(Error(err||'Voice failed')));setTimeout(()=>p.kill(),20000).unref();});
+const wav=await readFile(join(dir,'line.wav'));res.writeHead(200,{'Content-Type':'audio/wav'});return res.end(wav);
+}finally{await rm(dir,{recursive:true,force:true});}}
+send(res,404,{error:'Not found'});
+}catch(e){send(res,500,{error:e.message});}
+});
+server.listen(port,'127.0.0.1',()=>console.log('Nexus Cartoon Studio: '+origin));
