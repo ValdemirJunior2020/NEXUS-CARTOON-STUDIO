@@ -1,5 +1,5 @@
 import http from 'node:http';
-import {launchPreview,previewStatus,previewPath} from './blender-preview.mjs';
+import {launchPreview,previewStatus,previewPath,assetStatus,stillPath} from './blender-preview.mjs';
 import {readFile} from 'node:fs/promises';
 import {spawn} from 'node:child_process';
 import {tmpdir} from 'node:os';
@@ -46,9 +46,11 @@ const server=http.createServer({requestTimeout:1200000},async(req,res)=>{
 try{
 if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)return send(res,403,{error:'Local access only'});
 const path=new URL(req.url,origin).pathname;
+if(req.method==='GET'&&path==='/api/3d/assets')return send(res,200,await assetStatus());
+if(req.method==='GET'&&path==='/api/3d/still'){if(previewStatus().status!=='still')return send(res,404,{error:'Still not ready'});const png=await readFile(stillPath());res.writeHead(200,{'Content-Type':'image/png','Content-Length':png.length,'Cache-Control':'no-store'});return res.end(png);}
 if(req.method==='GET'&&path==='/api/3d/status')return send(res,200,previewStatus());
 if(req.method==='GET'&&path==='/api/3d/video'){if(previewStatus().status!=='done')return send(res,404,{error:'Preview not ready'});const video=await readFile(previewPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':video.length,'Cache-Control':'no-store'});return res.end(video);}
-if(req.method==='POST'&&path==='/api/3d/start'){if(![origin,'http://localhost:'+port].includes(req.headers.origin))return send(res,403,{error:'Local request required'});if(previewStatus().status==='running'||converting)return send(res,409,{error:'Renderer busy'});launchPreview(ffmpegPath()).catch(console.error);return send(res,202,{started:true});}
+if(req.method==='POST'&&path==='/api/3d/start'){if(![origin,'http://localhost:'+port].includes(req.headers.origin))return send(res,403,{error:'Local request required'});if(previewStatus().status==='running'||converting)return send(res,409,{error:'Renderer busy'});launchPreview(ffmpegPath(),await body(req)).catch(console.error);return send(res,202,{started:true});}
 if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];res.writeHead(200,{'Content-Type':mime[f.split('.').pop()]});return res.end(await readFile(new URL('./public/'+f,import.meta.url)));}
 if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}let voice=false;try{const r=await fetch('http://127.0.0.1:8776/api/status',{signal:AbortSignal.timeout(3500)});voice=r.ok&&(await r.json()).ready===true;}catch{}return send(res,200,{models,platform:process.platform,voice});}
 if(path==='/api/render-frames'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Invalid local render request'});return await renderFrames(req,res);}
