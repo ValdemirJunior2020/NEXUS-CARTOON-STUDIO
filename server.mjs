@@ -6,6 +6,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {createRequire} from 'node:module';
 import {createWriteStream} from 'node:fs';
+import {open} from 'node:fs/promises';
 import {pipeline} from 'node:stream/promises';
 import {Transform} from 'node:stream';
 const require=createRequire(import.meta.url);
@@ -22,6 +23,17 @@ async function compress(req,res){
  }finally{converting=false;if(dir)await rm(dir,{recursive:true,force:true}).catch(()=>{});}
 }
 
+async function renderFrames(req,res){
+ if(converting)return send(res,409,{error:'Another video is encoding.'});converting=true;let dir;
+ try{
+ dir=await mkdtemp(join(tmpdir(),'nexus-frames-'));const packet=join(dir,'packet.bin'),frames=join(dir,'frames.jpg'),audio=join(dir,'audio.wav'),output=join(dir,'final.mp4');let size=0;
+ await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>270*1024*1024)return cb(Error('Export too large.'));cb(null,chunk);}}),createWriteStream(packet));
+ const f=await open(packet,'r');try{const prefix=Buffer.alloc(4);if((await f.read(prefix,0,4,0)).bytesRead!==4)throw Error('Missing export header');const n=prefix.readUInt32BE(0);if(n<44||n>16*1024*1024||size<=n+4)throw Error('Invalid audio or frame payload');const wav=Buffer.alloc(n);if((await f.read(wav,0,n,4)).bytesRead!==n)throw Error('Incomplete audio');if(wav.toString('ascii',0,4)!=='RIFF')throw Error('Invalid WAV');await writeFile(audio,wav);const img=Buffer.alloc(2);await f.read(img,0,2,4+n);if(img[0]!==255||img[1]!==216)throw Error('Invalid JPEG frames');await pipeline(f.createReadStream({start:4+n,autoClose:false}),createWriteStream(frames));}finally{await f.close();}
+ await new Promise((resolve,reject)=>{const p=spawn(ffmpegPath(),['-hide_banner','-loglevel','error','-nostdin','-y','-f','image2pipe','-framerate','24','-c:v','mjpeg','-i',frames,'-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','libx264','-threads','4','-preset','fast','-crf','24','-maxrate','900k','-bufsize','1800k','-pix_fmt','yuv420p','-c:a','aac','-b:a','64k','-ac','1','-movflags','+faststart','-shortest',output],{windowsHide:true});let err='';const timer=setTimeout(()=>p.kill(),600000);p.stderr.on('data',d=>err=(err+d).slice(-4000));p.once('error',e=>{clearTimeout(timer);reject(e);});p.once('close',code=>{clearTimeout(timer);code===0?resolve():reject(Error('FFmpeg frame encoding failed: '+(err||'encoder stopped')));});});
+ const mp4=await readFile(output);if(mp4.length<100||mp4.toString('ascii',4,8)!=='ftyp')throw Error('Encoder did not create a valid MP4');res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':mp4.length,'Cache-Control':'no-store'});res.end(mp4);
+ }finally{converting=false;if(dir)await rm(dir,{recursive:true,force:true}).catch(()=>{});}
+}
+
 import {normalize} from './public/story.mjs';
 const port=8791;
 const origin='http://127.0.0.1:'+port;
@@ -35,6 +47,7 @@ if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)
 const path=new URL(req.url,origin).pathname;
 if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];res.writeHead(200,{'Content-Type':mime[f.split('.').pop()]});return res.end(await readFile(new URL('./public/'+f,import.meta.url)));}
 if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}return send(res,200,{models,platform:process.platform,voice:process.platform==='win32'});}
+if(path==='/api/render-frames'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Invalid local render request'});return await renderFrames(req,res);}
 if(path==='/api/compress'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||!['video/webm','video/mp4'].includes(req.headers['content-type']?.split(';')[0]))return send(res,403,{error:'Invalid local video request'});return await compress(req,res);}
 if(req.method!=='POST'||(req.headers.origin&& ![origin,'http://localhost:'+port].includes(req.headers.origin))||!req.headers['content-type']?.startsWith('application/json'))return send(res,403,{error:'Invalid request'});
 const data=await body(req);

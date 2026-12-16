@@ -17,3 +17,6 @@ See ENGINES.md. External engines are not installed or bundled. Validate licenses
 npm test checks scene timing and input normalization. Browser export, SAPI and AMD behavior require Windows acceptance testing.
 
 Recording prefers native MP4 when the browser supports it, otherwise WebM. The local compressor accepts both formats. An invalid or truncated capture must be rendered again; retrying compression alone cannot restore missing frames.
+
+## Frame renderer
+MP4 export draws every frame at 24 fps, uploads JPEG frames and a WAV track to the local server, and encodes using CPU FFmpeg. No MediaRecorder or GPU video encoder required. Save editable project (JSON) is not video export. Maximum export duration five minutes, subject to the 250 MB frame budget.

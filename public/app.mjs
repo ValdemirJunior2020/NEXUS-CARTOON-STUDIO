@@ -31,8 +31,35 @@ $('language').onchange=()=>{const pt=$('language').value==='pt';const previous=$
 $('demo').onclick=()=>{story=structuredClone($('language').value==='pt'?demoPt:demo);refresh();say('Original pilot loaded.');};
 $('play').onclick=()=>play().catch(e=>say(e.message));$('stop').onclick=()=>{stop();time=0;draw();};$('seek').oninput=()=>{stop();time=Number($('seek').value);draw();};
 $('voice').onclick=()=>task(async()=>{stop();await initAudio();const prepared=[];for(let i=0;i<story.scenes.length;i++){say('Preparing voice '+(i+1)+' / '+story.scenes.length);const r=await post('/api/voice',{...story.scenes[i],language:story.language});prepared.push(await audio.decodeAudioData(await r.arrayBuffer()));}story.scenes.forEach((s,i)=>s.seconds=Math.max(s.seconds,Math.ceil(prepared[i].duration+.3)));refresh();buffers=prepared;say('Voices ready. Export includes dialogue.');});
-$('export').onclick=()=>task(async()=>{finishedVideo=null;rawVideo=null;stop();await initAudio();if(!canvas.captureStream||!window.MediaRecorder)throw Error('Use current Chrome or Edge.');time=0;draw();const stream=canvas.captureStream(30);destination.stream.getAudioTracks().forEach(t=>stream.addTrack(t));const mime=['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4','video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus'].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw Error('No supported recording format. Try current Edge or Chrome.');const parts=[];recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000,audioBitsPerSecond:96000});recorder.ondataavailable=e=>{if(e.data.size)parts.push(e.data);};const finished=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=reject;});recorder.start(1000);say('Recording in real time. Keep this tab visible.');await play();await finished;stream.getVideoTracks().forEach(t=>t.stop());const actualType=(parts[0]?.type||recorder.mimeType||mime).split(';')[0];rawVideo=new Blob(parts,{type:actualType});recorder=null;finishedVideo=null;if(!rawVideo.size)throw Error('No video recorded. Please retry.');const header=new Uint8Array(await rawVideo.slice(0,16).arrayBuffer());const mp4=header[4]===102&&header[5]===116&&header[6]===121&&header[7]===112;const webm=header[0]===26&&header[1]===69&&header[2]===223&&header[3]===163;if(!mp4&&!webm){rawVideo=null;throw Error('Browser produced an invalid recording. Render again in current Edge or Chrome.');}rawVideo=new Blob([rawVideo],{type:mp4?'video/mp4':'video/webm'});await compressVideo();});
-async function compressVideo(){say('Compressing MP4 for WhatsApp…');const r=await fetch('/api/compress',{method:'POST',headers:{'Content-Type':rawVideo.type},body:rawVideo});if(!r.ok)throw Error((await r.json()).error+' Recording retained; click Retry MP4.');const result=await r.blob();if(!result.size||result.type!=='video/mp4')throw Error('Invalid MP4 response. Retry compression.');finishedVideo=result;rawVideo=null;say('MP4 ready: '+(finishedVideo.size/1048576).toFixed(2)+' MB. Click Download Finished Video. '+(buffers.length?'Dialogue included.':'Silent export; prepare voices for dialogue.'));}
+// Export individual JPEG frames and a PCM audio track, not a browser recording.
+const FPS=24;
+function wavBlob(samples,rate){
+ const b=new ArrayBuffer(44+samples.length*2),v=new DataView(b);
+ function str(o,s){for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i));}
+ str(0,'RIFF');v.setUint32(4,b.byteLength-8,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,samples.length*2,true);
+ for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
+ return new Blob([b],{type:'audio/wav'});
+}
+async function exportAudio(seconds){
+ const rate=24000,offline=new OfflineAudioContext(1,Math.ceil(seconds*rate),rate);let offset=0;
+ for(let i=0;i<story.scenes.length;i++){const s=story.scenes[i];if(buffers[i]&&offset<seconds){const node=offline.createBufferSource();node.buffer=buffers[i];node.connect(offline.destination);const d=Math.min(s.seconds,buffers[i].duration,seconds-offset);if(d>0)node.start(offset,0,d);}offset+=s.seconds;}
+ const rendered=await offline.startRendering();return wavBlob(rendered.getChannelData(0),rate);
+}
+function jpeg(c){return new Promise((resolve,reject)=>c.toBlob(b=>b&&b.size?resolve(b):reject(Error('Could not draw video frame')),'image/jpeg',.78));}
+$('export').onclick=()=>task(async()=>{
+ finishedVideo=null;rawVideo=null;stop();const previous=time;
+ const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
+ try{
+ const count=Math.ceil(total(story)*FPS);if(count<1||count>7200)throw Error('Export supports up to five minutes.');
+ const preview=document.createElement('canvas');preview.width=854;preview.height=480;const pc=preview.getContext('2d');const frames=[];let bytes=0;
+ for(let i=0;i<count;i++){time=i/FPS;draw();pc.drawImage(canvas,0,0,854,480);const frame=await jpeg(preview);frames.push(frame);bytes+=frame.size;if(bytes>250*1024*1024)throw Error('Frame data exceeds 250 MB. Shorten the story.');if(i%12===0)say('Rendering frames: '+Math.floor(100*(i+1)/count)+'% ('+(i+1)+'/'+count+')');}
+ say('Encoding audio and MP4…');const audio=await exportAudio(count/FPS);
+ // JPEG image2pipe can read concatenated complete JPEG images.
+ const video=new Blob(frames,{type:'application/octet-stream'});const prefix=new ArrayBuffer(4);new DataView(prefix).setUint32(0,audio.size,false);
+ rawVideo=new Blob([prefix,audio,video],{type:'application/octet-stream'});await compressVideo();
+ }finally{time=previous;draw();controls.forEach((c,i)=>c.disabled=old[i]);}
+});
+async function compressVideo(){say('Encoding compressed MP4 with FFmpeg…');const r=await fetch('/api/render-frames',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:rawVideo});if(!r.ok)throw Error((await r.json()).error+' Click Retry MP4.');const result=await r.blob();if(result.type!=='video/mp4'||!result.size)throw Error('No MP4 returned. Retry encoding.');finishedVideo=result;rawVideo=null;say('MP4 ready: '+(result.size/1048576).toFixed(2)+' MB. Click Download Finished Video. '+(buffers.length?'Dialogue included.':'Silent video: prepare voices for dialogue.'));}
 $('retryMp4').onclick=()=>task(async()=>{if(rawVideo)await compressVideo();});
 $('downloadFinished').onclick=()=>{if(finishedVideo)download(finishedVideo,'nexus-cartoon-whatsapp.mp4');};
 $('save').onclick=()=>download(new Blob([JSON.stringify(story,null,2)],{type:'application/json'}),'nexus-project.json');$('open').onchange=async()=>{try{if(busy)return;story=normalize(JSON.parse(await $('open').files[0].text()));$('language').value=story.language;refresh();say('Project loaded.');}catch(e){say(e.message);}};
