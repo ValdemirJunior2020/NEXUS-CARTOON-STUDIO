@@ -22,3 +22,6 @@ Recording prefers native MP4 when the browser supports it, otherwise WebM. The l
 MP4 export draws every frame at 24 fps, uploads JPEG frames and a WAV track to the local server, and encodes using CPU FFmpeg. No MediaRecorder or GPU video encoder required. Save editable project (JSON) is not video export. Maximum export duration five minutes, subject to the 250 MB frame budget.
 
 Speech is mandatory for MP4 rendering and preview playback; silent speech or silent mixes stop export. Brazilian Portuguese uses installed Windows SAPI pt-BR voices. Characters have different speaking rates. Mouth opening follows the speech waveform (amplitude-based lip sync, not phoneme recognition). Scenes allow a quarter-second lead-in and at least 1.2 seconds after the spoken line when duration is extended.
+
+## Nexus Voice Studio (replaces Windows SAPI)
+Start the existing ELEVEN-LABS-cLONE project with START-AMD.bat. Its Qwen3-TTS API must be available at http://127.0.0.1:8776. Cartoon Studio calls /api/speech locally, using Ryan for Lio and Vivian for Pip, with slow expressive delivery and Portuguese or English. No Windows language pack is needed. The first voice model load may download weights. Keep both servers running. AMD ROCm compatibility is governed by the Voice Studio setup. Voice Studio saves generated takes in its own audios folder.

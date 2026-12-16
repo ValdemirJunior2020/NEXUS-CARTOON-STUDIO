@@ -46,7 +46,7 @@ try{
 if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)return send(res,403,{error:'Local access only'});
 const path=new URL(req.url,origin).pathname;
 if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];res.writeHead(200,{'Content-Type':mime[f.split('.').pop()]});return res.end(await readFile(new URL('./public/'+f,import.meta.url)));}
-if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}return send(res,200,{models,platform:process.platform,voice:process.platform==='win32'});}
+if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}let voice=false;try{const r=await fetch('http://127.0.0.1:8776/api/status',{signal:AbortSignal.timeout(3500)});voice=r.ok&&(await r.json()).ready===true;}catch{}return send(res,200,{models,platform:process.platform,voice});}
 if(path==='/api/render-frames'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Invalid local render request'});return await renderFrames(req,res);}
 if(path==='/api/compress'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||!['video/webm','video/mp4'].includes(req.headers['content-type']?.split(';')[0]))return send(res,403,{error:'Invalid local video request'});return await compress(req,res);}
 if(req.method!=='POST'||(req.headers.origin&& ![origin,'http://localhost:'+port].includes(req.headers.origin))||!req.headers['content-type']?.startsWith('application/json'))return send(res,403,{error:'Invalid request'});
@@ -57,13 +57,16 @@ const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers
 if(!r.ok)throw Error('Ollama returned '+r.status);return send(res,200,normalize(JSON.parse((await r.json()).response)));
 }
 if(path==='/api/voice'){
-if(process.platform!=='win32')throw Error('Windows speech engine required');
-const dir=await mkdtemp(join(tmpdir(),'nexus-'));try{
-await writeFile(join(dir,'line.txt'),String(data.line||'').slice(0,300),'utf8');
-const script="$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Speech; $s=New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate="+(data.speaker==='Pip'?0:-2)+(data.language==='pt'?"; $v=$s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pt-BR' } | Select-Object -First 1; if (-not $v) { throw 'Install a Brazilian Portuguese Windows SAPI voice (pt-BR) before preparing Portuguese dialogue.' }; $voices=@($s.GetInstalledVoices() | Where-Object { $_.Enabled -and $_.VoiceInfo.Culture.Name -eq 'pt-BR' }); $s.SelectVoice($voices[0].VoiceInfo.Name)":"")+"; $s.SetOutputToWaveFile((Join-Path (Get-Location) 'line.wav')); $s.Speak([IO.File]::ReadAllText((Join-Path (Get-Location) 'line.txt'))); $s.Dispose()";
-await new Promise((ok,fail)=>{const p=spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',script],{cwd:dir,windowsHide:true});let err='';p.stderr.on('data',x=>err+=x);p.on('error',fail);p.on('close',c=>c===0?ok():fail(Error(err||'Voice failed')));setTimeout(()=>p.kill(),20000).unref();});
-const wav=await readFile(join(dir,'line.wav'));if(wav.length<100)throw Error('Speech engine produced empty audio');res.writeHead(200,{'Content-Type':'audio/wav'});return res.end(wav);
-}finally{await rm(dir,{recursive:true,force:true});}}
+ const text=String(data.line||'').trim().slice(0,300);if(!text)return send(res,400,{error:'Dialogue is empty.'});
+ // Reuse the existing Nexus Voice Studio Qwen3-TTS service on this computer.
+ const rabbit=data.speaker==='Pip';
+ let voice;
+ try{voice=await fetch('http://127.0.0.1:8776/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,title:'Cartoon '+(rabbit?'Pip':'Lio'),speaker:rabbit?'Vivian':'Ryan',language:data.language==='pt'?'Portuguese':'English',style:rabbit?'Energetic':'Heartfelt',pace:'Slow',intensity:3,direction:rabbit?'A cheerful, curious cartoon rabbit. Speak clearly, with gentle playful expression and natural pauses.':'A warm, friendly young cartoon lion. Speak gently and clearly, with natural pauses.'}),signal:AbortSignal.timeout(600000)});}
+ catch(e){throw Error('Cannot reach Nexus Voice Studio on port 8776. Open ELEVEN-LABS-cLONE and run START-AMD.bat first. '+e.message);}
+ if(!voice.ok){let detail;try{detail=(await voice.json()).detail;}catch{}throw Error('Nexus Voice Studio: '+(typeof detail==='string'?detail:'Speech request failed ('+voice.status+').'));}
+ const wav=Buffer.from(await voice.arrayBuffer());if(wav.length<100||wav.toString('ascii',0,4)!=='RIFF'||wav.toString('ascii',8,12)!=='WAVE')throw Error('Nexus Voice Studio returned invalid WAV audio.');
+ res.writeHead(200,{'Content-Type':'audio/wav','Content-Length':wav.length,'Cache-Control':'no-store'});return res.end(wav);
+}
 send(res,404,{error:'Not found'});
 }catch(e){send(res,500,{error:e.message});}
 });
