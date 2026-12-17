@@ -1,3 +1,4 @@
+import {productionVersion,productionStatus,renderProduction} from './blender-production.mjs';
 import {raeaVersion,raeaStatus,renderRaea} from './raea-render.mjs';
 import http from 'node:http';
 import {launchPreview,previewStatus,previewPath,assetStatus,stillPath} from './blender-preview.mjs';
@@ -47,6 +48,10 @@ const server=http.createServer({requestTimeout:1200000},async(req,res)=>{
 try{
 if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)return send(res,403,{error:'Local access only'});
 const path=new URL(req.url,origin).pathname;
+if(req.method==='GET'&&path==='/api/production/engine')return send(res,200,{version:await productionVersion()});
+if(req.method==='GET'&&path==='/api/production/status')return send(res,200,productionStatus());
+if(req.method==='POST'&&path==='/api/production/render'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Local render only'});if(converting||previewStatus().status==='running')return send(res,409,{error:'Renderer busy'});converting=true;try{const out=await renderProduction(req,ffmpegPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':out.length,'Cache-Control':'no-store'});return res.end(out);}finally{converting=false;}}
+
 if(req.method==='GET'&&path==='/api/raea/engine')return send(res,200,{version:await raeaVersion()});
 if(req.method==='GET'&&path==='/api/raea/status')return send(res,200,raeaStatus());
 if(req.method==='POST'&&path==='/api/raea/render'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Local render only'});if(converting||previewStatus().status==='running')return send(res,409,{error:'Renderer busy'});converting=true;try{const out=await renderRaea(req,ffmpegPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':out.length,'Cache-Control':'no-store'});return res.end(out);}finally{converting=false;}}

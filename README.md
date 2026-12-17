@@ -43,3 +43,6 @@ The default pipeline uses original vector character silhouettes, cached picture-
 
 ## Ready-to-render educational library
 Ten original Brazilian Portuguese preschool episodes: colors, counting, animals, shapes, fruits, movement, emotions, hygiene, nature and bedtime. Each button invokes the existing voice, animation, effects and MP4 render pipeline; no Ollama story generation required. The existing original 30-scene episode remains available. Short curated episodes have 12 scenes each; duration depends on generated speech. Colors and character shading have been refreshed without replacing the animation rig.
+
+## Blender production engine
+The default export now uses local Blender Eevee, with original organically remeshed characters, rounded sets, articulated parts and the existing voice/sound timeline. No new paid service or external assets. Set BLENDER_EXE if Blender is not found. Start with Generate 3D quality sample. Full movie and episode buttons use the same renderer. MP4s are saved under exports/production. The browser canvas is only a storyboard. RAEA remains in the repository as a legacy renderer. Lip motion is amplitude-driven, not phoneme/Rhubarb based. Blender quality and performance must be reviewed on a real GPU before full production.

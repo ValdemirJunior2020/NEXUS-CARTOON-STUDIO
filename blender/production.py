@@ -1,0 +1,239 @@
+"""Original local stylized character and set generator. Blender 4.2+ / 5.x.
+Run headless with --python-exit-code 1 --python production.py -- job.json output-dir.
+No network access, paid assets, external add-ons or CUDA required.
+"""
+import bpy, math, json, sys, os, random
+from mathutils import Vector
+from math import sin, cos, pi
+cfg=json.load(open(sys.argv[sys.argv.index("--")+1],encoding="utf-8"))
+out=sys.argv[sys.argv.index("--")+2]
+os.makedirs(out,exist_ok=True)
+bpy.ops.object.select_all(action='SELECT');bpy.ops.object.delete(use_global=False)
+scene=bpy.context.scene
+for engine in ('BLENDER_EEVEE_NEXT','BLENDER_EEVEE'):
+    try:
+        scene.render.engine=engine
+        break
+    except TypeError: pass
+if 'EEVEE' not in scene.render.engine: raise RuntimeError('Eevee unavailable')
+scene.render.resolution_x=cfg['width'];scene.render.resolution_y=cfg['height'];scene.render.resolution_percentage=100
+scene.render.fps=24;scene.render.image_settings.file_format='PNG';scene.render.film_transparent=False
+scene.world.color=(.45,.45,.45)
+scene.view_settings.view_transform='AgX'
+try: scene.view_settings.look='AgX - Medium High Contrast'
+except: pass
+if hasattr(scene,'eevee') and hasattr(scene.eevee,'taa_render_samples'): scene.eevee.taa_render_samples=32
+M={}
+def material(name,hex,rough=.48):
+    m=bpy.data.materials.new(name);m.diffuse_color=tuple(((int(hex[i:i+2],16)/255+.055)/1.055)**2.4 if int(hex[i:i+2],16)/255>.04045 else int(hex[i:i+2],16)/255/12.92 for i in (0,2,4))+(1,)
+    m.use_nodes=True;n=m.node_tree.nodes.get('Principled BSDF');n.inputs['Base Color'].default_value=m.diffuse_color;n.inputs['Roughness'].default_value=rough
+    M[name]=m;return m
+for name,col in [('gold','FFB52A'),('mane','DC7122'),('mane2','F08C24'),('cream','FFE7B0'),('white','FFF4FC'),('pink','F58DB4'),('navy','31243E'),('brown','733F22'),('blue','229ED2'),('iris','9C672D'),('teal','159E96'),('rose','DF468A'),('grass','62C74A'),('leaf','299B50'),('lime','A4D947'),('trunk','9C6239'),('sky','8DDBFF'),('water','29A8DA'),('red','EE4955'),('yellow','FFD947'),('purple','9D67DC'),('wood','D49F69'),('stone','EAD9AD'),('cloud','FFFFFF'),('night','605B9C')]:material(name,col)
+def apply(o,m):
+    o.data.materials.append(M[m]);return o
+def smooth(o):
+    for p in o.data.polygons:p.use_smooth=True
+    return o
+def group(name,loc=(0,0,0),parent=None):
+    o=bpy.data.objects.new(name,None);scene.collection.objects.link(o);o.parent=parent;o.location=loc;return o
+def ell(name,loc,scale,m,parent=None):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16)
+    o=bpy.context.object;o.name=name;o.parent=parent;o.location=loc;o.scale=scale;return apply(smooth(o),m)
+def box(name,loc,scale,m,parent=None,bevel=.12):
+    bpy.ops.mesh.primitive_cube_add(size=1);o=bpy.context.object;o.name=name;o.parent=parent;o.location=loc;o.dimensions=scale
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    if bevel:
+        b=o.modifiers.new('Rounded edges','BEVEL');b.width=bevel;b.segments=3
+        o.modifiers.new('Soft normals','WEIGHTED_NORMAL')
+    return apply(o,m)
+def limb(name,a,b,w,m,parent=None):
+    a,b=Vector(a),Vector(b);v=b-a;o=ell(name,(a+b)/2,(w,w,v.length/2+w*.5),m,parent);o.rotation_euler=v.to_track_quat('Z','Y').to_euler();return o
+def tube(name,points,r,m,parent=None):
+    c=bpy.data.curves.new(name,'CURVE');c.dimensions='3D';c.resolution_u=12;c.bevel_depth=r;c.bevel_resolution=4
+    sp=c.splines.new('BEZIER');sp.bezier_points.add(len(points)-1)
+    for p,co in zip(sp.bezier_points,points):p.co=co;p.handle_left_type='AUTO';p.handle_right_type='AUTO'
+    o=bpy.data.objects.new(name,c);scene.collection.objects.link(o);o.parent=parent;return apply(o,m)
+def skin(name,parts,parent,m):
+    # Fuse sculpted volumes into a continuous surface, then smooth the remeshed silhouette.
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in parts:o.select_set(True)
+    bpy.context.view_layer.objects.active=parts[0];bpy.ops.object.join()
+    o=bpy.context.object;o.name=name
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+    mod=o.modifiers.new('Organic sculpt union','REMESH');mod.mode='VOXEL';mod.voxel_size=.035
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    sm=o.modifiers.new('Sculpt polish','SMOOTH');sm.factor=1.0;sm.iterations=5;bpy.ops.object.modifier_apply(modifier=sm.name)
+    o.data.materials.clear();o.data.materials.append(M[m]);smooth(o);return o
+def character(rabbit,x):
+    name='Pip' if rabbit else 'Lio';fur='white' if rabbit else 'gold';cream='white' if rabbit else 'cream'
+    root=group(name,(x,0,0));body=group(name+' body',(0,0,.82),root)
+    skin(name+' sculpted torso',[ell('torso',(0,0,0),(.49,.36,.65),fur,body),ell('neck',(0,0,.43),(.30,.29,.34),fur,body)],body,fur)
+    ell('belly',(0,-.30,-.04),(.33,.10,.43),cream,body)
+    ell('scarf',(0,0,.43),(.42,.33,.09),'rose' if rabbit else 'teal',body)
+    head=group(name+' head',(0,0,1.85),root)
+    if not rabbit:
+        locks=[]
+        for i in range(16):
+            a=i*2*pi/16;locks.append(ell('mane lock',(.60*cos(a),.06,.55*sin(a)),(.30,.30,.31),'mane',head))
+        locks.append(ell('mane core',(0,.14,0),(.74,.38,.68),'mane',head));skin('Continuous sculpted mane',locks,head,'mane')
+    skin(name+' sculpted face',[ell('head',(0,-.03,0),(.62,.46,.57),fur,head),ell('cheek L',(-.30,-.25,-.18),(.30,.28,.28),fur,head),ell('cheek R',(.30,-.25,-.18),(.30,.28,.28),fur,head)],head,fur)
+    ears=[]
+    for k in (-1,1):
+        ear=group('ear '+str(k),(k*(.32 if rabbit else .52),0,.44),head)
+        h=.49 if rabbit else .22
+        ell('ear fur',(0,0,h*.58),(.18 if rabbit else .24,.15,h),fur,ear)
+        ell('ear lining',(0,-.13,h*.58),(.11 if rabbit else .15,.047,h*.71),'pink',ear);ear.rotation_euler.y=k*(.18 if rabbit else .29);ears.append(ear)
+        ell('eye white',(k*.235,-.432,.13),(.195,.10,.224),'cloud',head)
+        ell('iris',(k*.235,-.520,.13),(.126,.047,.155),'blue' if rabbit else 'iris',head)
+        ell('pupil',(k*.235,-.556,.13),(.079,.025,.107),'navy',head)
+        ell('eye reflection',(k*.235-.035,-.577,.18),(.034,.012,.042),'cloud',head)
+        tube('expressive brow',[(k*.235-.13,-.43,.37),(k*.235,-.47,.405),(k*.235+.13,-.43,.37)],.025,'brown' if not rabbit else 'navy',head)
+        ell('blush',(k*.43,-.405,-.09),(.105,.028,.053),'pink',head)
+    mouth=ell('animated mouth',(0,-.505,-.30),(.17,.068,.045),'navy',head)
+    tongue=ell('tongue',(0,-.565,-.32),(.084,.023,.023),'pink',head)
+    for k in (-1,1):ell('muzzle',(k*.13,-.448,-.17),(.21,.17,.14),cream,head)
+    ell('nose',(0,-.60,-.105),(.12,.071,.082),'pink' if rabbit else 'brown',head)
+    if rabbit:
+        for k in (-1,1):box('little tooth',(k*.042,-.57,-.23),(.07,.04,.09),'cloud',head,.018)
+    arms=[];legs=[]
+    for k in (-1,1):
+        shoulder=group('arm '+str(k),(k*.36,0,.99),root)
+        skin('soft arm',[ell('upper',(k*.12,0,-.16),(.14,.15,.26),fur,shoulder),ell('forearm',(k*.24,-.035,-.34),(.145,.14,.22),fur,shoulder)],shoulder,fur)
+        ell('paw',(k*.28,-.04,-.48),(.17,.16,.18),cream,shoulder)
+        for j in (-1,0,1):ell('paw digit',(k*.28+j*.078,-.09,-.53),(.056,.075,.09),cream,shoulder)
+        arms.append(shoulder)
+        hip=group('hip '+str(k),(k*.23,0,.48),root);ell('leg',(0,0,-.14),(.20,.19,.25),fur,hip);ell('foot',(0,-.13,-.32),(.25,.31,.15),fur,hip);legs.append(hip)
+    if rabbit:ell('cotton tail',(0,.37,.65),(.23,.23,.23),'white',root)
+    else:
+        tube('curved tail',[(0,.28,.62),(.42,.48,.35),(.64,.4,.65)],.075,'gold',root);ell('tail tuft',(.64,.4,.65),(.14,.12,.18),'mane',root)
+    return dict(root=root,head=head,body=body,mouth=mouth,tongue=tongue,arms=arms,legs=legs,ears=ears)
+lio=character(False,-1.36);pip=character(True,1.36)
+# Camera and three-point studio lighting.
+def aim(o,at):o.rotation_euler=(Vector(at)-o.location).to_track_quat('-Z','Y').to_euler()
+bpy.ops.object.camera_add(location=(0,-9.7,3.15));cam=bpy.context.object;aim(cam,(0,0,1.65));cam.data.lens=43;scene.camera=cam
+def light(name,loc,power,size,color):
+    d=bpy.data.lights.new(name,'AREA');d.energy=power;d.shape='DISK';d.size=size;d.color=color;o=bpy.data.objects.new(name,d);scene.collection.objects.link(o);o.location=loc;aim(o,(0,0,1));return o
+light('Warm key',(-4,-4,6),1100,5,(1,.88,.70));light('Cool fill',(4,-3,4),750,5,(.72,.87,1));light('Golden rim',(0,4,5),1250,4,(1,.84,.62))
+worlds={}
+def world(name):
+    g=group('Set '+name)
+    indoor=name in ('bathroom','bedroom','playroom','greenhouse')
+    box('floor',(0,1,-.12),(30,24,.22),'wood' if indoor else 'grass',g,.04)
+    if indoor:
+        box('wall',(0,5,3),(18,.25,6),'night' if name=='bedroom' else 'cream',g,.12)
+        box('window frame',(-3,4.79,3),(2.5,.2,2.1),'wood',g,.12);box('sky window',(-3,4.65,3),(2.12,.12,1.73),'night' if name=='bedroom' else 'sky',g,.08)
+        box('window cross',(-3,4.55,3),(.08,.09,1.7),'white',g,.02)
+        if name=='bedroom':
+            box('bed',(3,3,.45),(2.4,2.2,.8),'purple',g,.22);box('blanket',(3,2.75,.9),(2.3,1.8,.18),'rose',g,.10);box('pillow',(3,3.55,1),(1.65,.65,.25),'white',g,.15)
+        elif name=='bathroom':
+            box('sink cabinet',(3.3,3,.6),(1.5,.9,1.2),'teal',g,.12);ell('basin',(3.3,3,1.22),(.8,.52,.14),'white',g);tube('tap',[(3.3,3.35,1.25),(3.3,3.35,1.62),(3.3,3.05,1.62)],.06,'stone',g)
+        else:
+            for j in range(3):box('shelf',(3.4,3.7,.55+j*.75),(2,.7,.12),'wood',g,.035)
+            for j in range(6):ell('toy',(2.85+(j%2)*.85,3.55,.84+(j//2)*.75),(.24,.23,.23),['red','blue','yellow'][j%3],g)
+    else:
+        box('sky backdrop',(0,10,5),(30,.3,12),'sky',g,.03)
+        for i in range(5):ell('rolling hill',(-9+i*4.5,7,-.4),(4,2.8,2.3),'lime' if i%2 else 'grass',g)
+        for i,x in enumerate((-5.1,-3.9,3.9,5.1)):
+            y=3+i%2;limb('tree trunk',(x,y,0),(x,y,2.2),.23,'trunk',g)
+            for j in range(5):
+                a=j*2*pi/5;ell('tree canopy',(x+.55*cos(a),y+.4*sin(a),2.5+.30*sin(a)),(.73,.65,.69),'leaf' if j%2 else 'lime',g)
+                if name=='orchard':ell('apple',(x+.62*cos(a),y-.55,2.48+.46*sin(a)),(.13,.12,.14),'red',g)
+        for i in range(22):
+            x=(-1 if i%2 else 1)*(2.8+(i%6)*.36);y=-.6+(i//6)*.8;h=.28+.06*(i%3)
+            limb('flower stem',(x,y,0),(x,y,h),.026,'leaf',g)
+            for j in range(5):
+                a=j*2*pi/5;ell('petal',(x+.09*cos(a),y-.025,h+.09*sin(a)),(.07,.043,.07),['red','yellow','purple'][i%3],g)
+            ell('flower center',(x,y-.068,h),(.065,.04,.065),'yellow',g)
+        if name in ('wildlife','counting'):ell('pond',(0,3,.012),(2.7,1.3,.055),'water',g)
+        if name=='playground':
+            b=box('slide',(3.4,3,1.05),(.78,2.1,.16),'red',g,.06);b.rotation_euler.x=.55;box('slide support',(3.4,3.8,.75),(.7,.65,1.5),'blue',g)
+    return g
+for name in set([s.get('world') or cfg.get('world','garden') for s in cfg['scenes']]):worlds[name]=world(name)
+def visible(g,v):
+    g.hide_render=not v
+    for o in g.children_recursive:o.hide_render=not v
+props={}
+def prop(name,build):
+    g=group('Prop '+name);build(g);props[name]=g;return g
+def plane(g):
+    ell('fuselage',(0,0,0),(.66,.16,.18),'white',g);ell('nose',(.57,0,0),(.16,.16,.17),'red',g);ell('wing',(0,0,-.025),(.23,.61,.05),'blue',g);ell('tail fin',(-.49,0,.14),(.13,.05,.24),'yellow',g)
+    for i in range(3):ell('window',(-.25+i*.18,-.15,.035),(.052,.022,.061),'blue',g)
+def fish(g):
+    ell('fish',(0,0,0),(.29,.14,.18),'gold',g);ell('tail',(-.31,0,0),(.14,.05,.17),'yellow',g);ell('eye',(.16,-.12,.055),(.043,.025,.045),'navy',g)
+def frog(g):
+    ell('frog body',(0,0,0),(.36,.26,.23),'leaf',g)
+    for k in (-1,1):
+        ell('eye',(k*.2,-.06,.21),(.12,.11,.12),'lime',g);ell('pupil',(k*.2,-.155,.21),(.045,.023,.06),'navy',g);ell('foot',(k*.29,-.12,-.13),(.19,.18,.07),'leaf',g)
+def butterfly(g):
+    ell('body',(0,0,0),(.045,.05,.20),'navy',g)
+    for k in (-1,1):
+        ell('wing',(k*.19,0,.08),(.22,.045,.19),'purple',g);ell('wing',(k*.15,0,-.12),(.17,.045,.13),'pink',g)
+prop('plane',plane);prop('fish',fish);prop('frog',frog);prop('butterfly',butterfly)
+for name,col in [('apple','red'),('orange','gold'),('circle','blue'),('sun','yellow'),('moon','cream'),('water','blue'),('balloons','rose'),('bubbles','sky'),('hearts','pink'),('stars','yellow'),('seed','brown'),('leaves','leaf'),('flowers','purple'),('rainbow','rose'),('banana','yellow'),('grapes','purple'),('duck','yellow'),('birds','white'),('shapes','blue'),('square','yellow'),('triangle','lime')]:
+    def build(g,name=name,col=col):
+        if name=='square':box('square',(0,0,0),(.65,.2,.65),col,g,.07)
+        elif name=='triangle':
+            bpy.ops.mesh.primitive_cone_add(vertices=3,radius1=.45,depth=.65);o=bpy.context.object;o.parent=g;o.location=(0,0,0);apply(o,col)
+        elif name=='banana':tube('banana', [(-.42,0,.12),(-.22,0,-.16),(0,0,-.22),(.24,0,-.14),(.40,0,.12)],.12,col,g)
+        elif name=='grapes':
+            for j in range(8):ell('grape',((j%3-1)*.20,0,.27-(j//3)*.20),(.135,.13,.14),col,g)
+        elif name=='duck':
+            for j in range(3):
+                d=group('duck '+str(j),((j-1)*.48,0,0),g);ell('body',(0,0,0),(.21,.18,.15),col,d);ell('head',(.10,0,.16),(.13,.12,.13),col,d);ell('beak',(.23,-.015,.12),(.095,.08,.043),'gold',d);ell('eye',(.14,-.105,.2),(.027,.017,.032),'navy',d)
+        elif name=='rainbow':
+            for j,c in enumerate(['red','gold','yellow','leaf','blue','purple']):tube('rainbow stripe',[(cos(i*pi/16)*(.83-j*.10),0,sin(i*pi/16)*(.83-j*.10)) for i in range(17)],.055,c,g)
+        elif name=='hearts':
+            for k in (-1,1):ell('heart lobe',(k*.13,0,.12),(.19,.10,.20),col,g)
+            ell('heart base',(0,0,-.08),(.21,.10,.24),col,g)
+        elif name in ('balloons','bubbles'):
+            for j in range(3):ell('balloon',((j-1)*.45,0,0),(.19,.16,.25),['red','yellow','blue'][j],g)
+        else:ell(name,(0,0,0),(.34,.18,.34),col,g)
+    prop(name,build)
+# Caption geometry is part of the render, not an external image.
+font=bpy.data.curves.new('Captions','FONT');font.align_x='CENTER';font.align_y='CENTER';font.size=.20
+caption=bpy.data.objects.new('Captions',font);scene.collection.objects.link(caption);caption.parent=cam;caption.location=(0,-1.27,-6.3);caption.rotation_euler=(0,0,0);apply(caption,'white')
+def pose(ch,t,local,dur,action,mouth,clap):
+    w=min(1,max(0,local/.45),max(0,(dur-local)/.45));w=w*w*(3-2*w)
+    jump=abs(sin(local*2.5))*.25*w if action=='jump' else 0
+    walk=sin(local*3.2)*w if action=='walk' else 0
+    ch['root'].location.z=jump;ch['root'].rotation_euler.z=.045*sin(t*.9)
+    ch['head'].rotation_euler=(.035*sin(t*1.4),.04*sin(t*1.1),.045*sin(t*1.7))
+    ch['body'].scale.z=1+.014*sin(t*2);ch['mouth'].scale.z=.045+mouth*.11;ch['tongue'].scale.z=.023+mouth*.038
+    for i,k in enumerate((-1,1)):
+        arm=ch['arms'][i];arm.rotation_euler=(0,k*.12*walk,0)
+        if action=='wave' and k==1:arm.rotation_euler.y=-1.55*w;arm.rotation_euler.x=.22*sin(local*5)*w
+        elif action in ('clap','wash'):arm.rotation_euler.x=-.9*w;arm.rotation_euler.z=k*(.5+.32*clap)*w
+        ch['legs'][i].rotation_euler.x=k*walk*.37
+        ch['ears'][i].rotation_euler.y=k*(.18+.025*sin(t*2))
+scenes=cfg['scenes'];idx=0;lastworld=None
+for frame in range(cfg['frames']):
+    while idx<len(scenes)-1 and frame>=scenes[idx]['end']:idx+=1
+    s=scenes[idx];t=frame/24;local=(frame-s['start'])/24;dur=(s['end']-s['start'])/24;w=s.get('world') or cfg.get('world','garden')
+    if w!=lastworld:
+        for name,g in worlds.items():visible(g,name==w)
+        lastworld=w
+    e=s.get('effect','');action=s.get('action','idle');mouth=s['mouth'][frame-s['start']];clap=max([0]+[max(0,1-abs(local-q['at'])/.19) for q in s.get('cues',[]) if q['type']=='clap'])
+    pose(lio,t,local,dur,action if s['speaker']=='Lio' or action in ('clap','wash') else 'idle',mouth if s['speaker']=='Lio' else 0,clap)
+    pose(pip,t,local,dur,action if s['speaker']=='Pip' or action in ('clap','wash') else 'idle',mouth if s['speaker']=='Pip' else 0,clap)
+    for name,g in props.items():visible(g,False)
+    if w not in ('bathroom','bedroom','playroom','greenhouse'):
+        g=props['plane'];visible(g,True);g.location=(-6+(t%20)*.6,4,3.65)
+    if e in props:
+        g=props[e];visible(g,True);g.location=(0,.10,2.1+.06*sin(local*2))
+        if e=='fish':g.location=(.5*sin(local*2),1,.35+.7*abs(sin(local*2.2)))
+        if e=='frog':g.location=(0,-.12,.2+.5*abs(sin(local*2.2)))
+        if e=='butterfly':g.location=(.35*sin(local*1.7),.1,2.55+.1*sin(local*3));g.rotation_euler.z=.35*sin(local*6)
+        if e=='duck':
+            count=int(s.get('label','3')) if s.get('label') in ('1','2','3') else 3
+            for j,d in enumerate(g.children):visible(d,j<count)
+        if e in ('bubbles','balloons'):
+            for j,d in enumerate(g.children):d.hide_render=any(q['type']=='pop' and local>=q['at'] for q in s.get('cues',[])[j:j+1])
+    if e=='airplane':visible(props['plane'],True)
+    caption.hide_render=not cfg.get('captions',False);caption.data.body=s['line']
+    if len(s['line'])>62:
+        import textwrap
+        caption.data.body='\n'.join(textwrap.wrap(s['line'],62))
+    cam.location.x=.08*sin(t*.45);aim(cam,(0,0,1.65))
+    scene.render.filepath=os.path.join(out,'frame_%06d.png'%frame)
+    bpy.context.view_layer.update();bpy.ops.render.render(write_still=True)
+    print('NEXUS_FRAME %d %d'%(frame+1,cfg['frames']),flush=True)
