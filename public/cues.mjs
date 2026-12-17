@@ -2,8 +2,8 @@ export const LEAD=.08;
 export function actionFor(s){return /palminhas|bater (?:as )?mãos|bata (?:as )?palmas|clap/i.test(s.line)?'clap':s.action;}
 export function cues(s){const d=s.seconds, result=[];const add=(type,at)=>{if(at>=0&&at+.15<=d)result.push({type,at});};
 if(actionFor(s)==='clap'){const start=Math.max(.45,d-1.8);for(let j=0;j<3;j++)add('clap',start+j*.48);}
-if(s.effect==='bubbles'||s.effect==='balloons'){const start=Math.max(.4,d-1.5);for(let j=0;j<3;j++)add('pop',start+j*.4);}
-if(s.effect==='duck')for(let j=0;j<3;j++)add('quack',.65+j*.48);
+if(s.effect==='bubbles'||s.effect==='balloons'){const start=Math.max(.4,d-1.5);for(let j=0;j<(/^[123]$/.test(s.label)?Number(s.label):3);j++)add('pop',start+j*.4);}
+if(s.effect==='duck')for(let j=0;j<(/^[123]$/.test(s.label)?Number(s.label):3);j++)add('quack',.65+j*.48);
 if(s.effect==='frog')for(let j=0;j<3;j++)add('boing',.65+j*1.57);
 if(s.effect==='stars'||s.effect==='rainbow')add('chime',.5);
 if(actionFor(s)==='jump'&&s.effect!=='frog')for(let t=.63;t<d-.2;t+=Math.PI/2.5)add('boing',t);

@@ -1,3 +1,4 @@
+import {worldFor} from './worlds.mjs';
 // Ten curated Brazilian Portuguese episodes, independent of Ollama.
 const specs=[
   [
@@ -632,4 +633,4 @@ const specs=[
   ]
 ];
 const settingFor=(id,e)=>id==='boa-noite'?(e==='sun'?'meadow':'space'):['duck','frog','bubbles','water'].includes(e)?'pond':id==='formas'?'meadow':'garden';
-export const episodes=specs.map(([id,icon,title,rows])=>({id,icon,title:'Lio e Pip: '+title,language:'pt',scenes:[{setting:'garden',speaker:'Lio',line:'Olá, amiguinho! Eu sou o Lio. Vamos aprender juntos?',action:'wave',effect:'hearts',seconds:6,label:''},{setting:'garden',speaker:'Pip',line:'Eu sou a Pip! Vamos brincar e descobrir!',action:'wave',effect:'stars',seconds:6,label:''},...rows.map(([speaker,line,effect,action,label])=>({setting:settingFor(id,effect),speaker,line,effect,action,label,seconds:6})),{setting:id==='boa-noite'?'space':'garden',speaker:'Lio',line:'Obrigado por aprender com a gente!',action:id==='boa-noite'?'idle':'wave',effect:'hearts',seconds:5,label:''},{setting:id==='boa-noite'?'space':'garden',speaker:'Pip',line:'Até a próxima aventura. Tchau, tchau!',action:id==='boa-noite'?'idle':'wave',effect:'stars',seconds:5,label:''}]}));
+export const episodes=specs.map(([id,icon,title,rows])=>({id,icon,title:'Lio e Pip: '+title,language:'pt',world:worldFor(id),scenes:[{setting:'garden',speaker:'Lio',line:'Olá, amiguinho! Eu sou o Lio. Vamos aprender juntos?',action:'wave',effect:'hearts',seconds:6,label:''},{setting:'garden',speaker:'Pip',line:'Eu sou a Pip! Vamos brincar e descobrir!',action:'wave',effect:'stars',seconds:6,label:''},...rows.map(([speaker,line,effect,action,label])=>({setting:settingFor(id,effect),speaker,line,effect,action,label,seconds:6})),{setting:id==='boa-noite'?'space':'garden',speaker:'Lio',line:'Obrigado por aprender com a gente!',action:id==='boa-noite'?'idle':'wave',effect:'hearts',seconds:5,label:''},{setting:id==='boa-noite'?'space':'garden',speaker:'Pip',line:'Até a próxima aventura. Tchau, tchau!',action:id==='boa-noite'?'idle':'wave',effect:'stars',seconds:5,label:''}]}));
