@@ -6,3 +6,5 @@
 .episode-card{padding:9px;border:1px solid #394963;background:#202b3e;border-radius:12px;display:grid;grid-template-columns:80px 1fr;gap:8px;align-items:center}.episode-card canvas{width:80px;height:45px;object-fit:contain;border-radius:7px}.episode-card strong{font-size:13px}.episode-actions{grid-column:1/-1;display:flex;gap:6px}.episode-actions button{margin:0;padding:7px;font-size:12px}.episode-actions button:first-child{flex:1}.episode-actions button:last-child{flex:1.5}#batchResults button{background:#176b50;border-color:#3cb98b;font-size:12px}#stopBatch[hidden]{display:none}
 
 #batchStatus{min-height:36px;margin:8px 0 12px;padding:10px;border:1px solid #44586d;border-radius:8px;background:#152635;color:#b7f4dd;font-size:13px;overflow-wrap:anywhere}#generateAll{background:#18795b;border-color:#4fd1a5}#generateAll:disabled{opacity:.65}
+
+#screen[hidden],#raeaVideo[hidden]{display:none}#engineStatus{color:#7ee4c1;font-weight:700}
