@@ -46,3 +46,6 @@ Ten original Brazilian Portuguese preschool episodes: colors, counting, animals,
 
 ## Blender production engine
 The default export now uses local Blender Eevee, with original organically remeshed characters, rounded sets, articulated parts and the existing voice/sound timeline. No new paid service or external assets. Set BLENDER_EXE if Blender is not found. Start with Generate 3D quality sample. Full movie and episode buttons use the same renderer. MP4s are saved under exports/production. The browser canvas is only a storyboard. RAEA remains in the repository as a legacy renderer. Lip motion is amplitude-driven, not phoneme/Rhubarb based. Blender quality and performance must be reviewed on a real GPU before full production.
+
+### Cinema quality update
+Default: 1920x1080 Blender Cycles, 192 adaptive samples, denoising, HIP when supported, CPU otherwise. Standard saturated color pipeline, stronger pigments, subtle material bump detail and higher-resolution character geometry. No fixed render/encoding timeout. Uses FFmpeg libass bold white captions on dark boxes, not 3D text. Eevee 720p is available only as a faster alternative. Long renders may consume substantial temporary disk space; use the short sample first. Requires a FFmpeg build with libass (normally ffmpeg-static). Visual quality must be checked on the actual machine.

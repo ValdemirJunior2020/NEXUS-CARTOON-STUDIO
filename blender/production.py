@@ -18,17 +18,58 @@ for engine in ('BLENDER_EEVEE_NEXT','BLENDER_EEVEE'):
 if 'EEVEE' not in scene.render.engine: raise RuntimeError('Eevee unavailable')
 scene.render.resolution_x=cfg['width'];scene.render.resolution_y=cfg['height'];scene.render.resolution_percentage=100
 scene.render.fps=24;scene.render.image_settings.file_format='PNG';scene.render.film_transparent=False
-scene.world.color=(.45,.45,.45)
-scene.view_settings.view_transform='AgX'
-try: scene.view_settings.look='AgX - Medium High Contrast'
-except: pass
-if hasattr(scene,'eevee') and hasattr(scene.eevee,'taa_render_samples'): scene.eevee.taa_render_samples=32
+# Production color pipeline: Standard preserves saturated cartoon pigments.
+scene.world.use_nodes=True
+bg=scene.world.node_tree.nodes.get('Background')
+bg.inputs['Color'].default_value=(.16,.21,.29,1);bg.inputs['Strength'].default_value=.32
+scene.view_settings.view_transform='Standard'
+scene.view_settings.look='None'
+scene.view_settings.exposure=-.35
+scene.view_settings.gamma=1
+if hasattr(scene,'eevee'):
+    ee=scene.eevee
+    for key,val in [('taa_render_samples',256),('taa_samples',256),('use_raytracing',True),('shadow_pool_size','1024')]:
+        if hasattr(ee,key):
+            try:setattr(ee,key,val)
+            except (TypeError,ValueError):pass
+# Highest quality default: physically traced lighting, HIP on supported AMD cards.
+# CPU is a valid slower fallback, not a switch to lower-quality rendering.
+if cfg.get('qualityMode','cinema')=='cinema':
+    scene.render.engine='CYCLES'
+    scene.cycles.samples=192
+    scene.cycles.use_adaptive_sampling=True
+    scene.cycles.adaptive_threshold=.012
+    scene.cycles.use_denoising=True
+    scene.cycles.max_bounces=10
+    scene.cycles.diffuse_bounces=4
+    scene.cycles.glossy_bounces=4
+    scene.cycles.transmission_bounces=6
+    scene.cycles.device='CPU'
+    try:
+        prefs=bpy.context.preferences.addons['cycles'].preferences
+        prefs.compute_device_type='HIP';prefs.get_devices()
+        enabled=False
+        for device in prefs.devices:
+            device.use=(device.type=='HIP')
+            enabled=enabled or device.use
+        if enabled:scene.cycles.device='GPU'
+    except Exception as ex:print('HIP unavailable; preserving Cycles quality on CPU:',ex,flush=True)
+    print('NEXUS_ENGINE Cycles '+scene.cycles.device+' / 192 samples',flush=True)
+else:print('NEXUS_ENGINE Eevee high quality',flush=True)
 M={}
 def material(name,hex,rough=.48):
     m=bpy.data.materials.new(name);m.diffuse_color=tuple(((int(hex[i:i+2],16)/255+.055)/1.055)**2.4 if int(hex[i:i+2],16)/255>.04045 else int(hex[i:i+2],16)/255/12.92 for i in (0,2,4))+(1,)
     m.use_nodes=True;n=m.node_tree.nodes.get('Principled BSDF');n.inputs['Base Color'].default_value=m.diffuse_color;n.inputs['Roughness'].default_value=rough
+    if 'Specular IOR Level' in n.inputs:n.inputs['Specular IOR Level'].default_value=.25
+    if name=='sky':
+        # Emissive sky avoids grey, underlit backdrop; no direct emission on characters.
+        n.inputs['Emission Color'].default_value=m.diffuse_color;n.inputs['Emission Strength'].default_value=.75
+    if name in ('grass','leaf','lime','trunk','mane'):
+        tex=m.node_tree.nodes.new('ShaderNodeTexNoise');tex.inputs['Scale'].default_value=28 if name=='grass' else 12;tex.inputs['Detail'].default_value=3
+        bump=m.node_tree.nodes.new('ShaderNodeBump');bump.inputs['Strength'].default_value=.13;bump.inputs['Distance'].default_value=.035
+        m.node_tree.links.new(tex.outputs['Fac'],bump.inputs['Height']);m.node_tree.links.new(bump.outputs['Normal'],n.inputs['Normal'])
     M[name]=m;return m
-for name,col in [('gold','FFB52A'),('mane','DC7122'),('mane2','F08C24'),('cream','FFE7B0'),('white','FFF4FC'),('pink','F58DB4'),('navy','31243E'),('brown','733F22'),('blue','229ED2'),('iris','9C672D'),('teal','159E96'),('rose','DF468A'),('grass','62C74A'),('leaf','299B50'),('lime','A4D947'),('trunk','9C6239'),('sky','8DDBFF'),('water','29A8DA'),('red','EE4955'),('yellow','FFD947'),('purple','9D67DC'),('wood','D49F69'),('stone','EAD9AD'),('cloud','FFFFFF'),('night','605B9C')]:material(name,col)
+for name,col in [('gold','FFAA08'),('mane','C64B08'),('mane2','F07507'),('cream','FFDB92'),('white','FAFAFF'),('pink','F64D91'),('navy','21132E'),('brown','532408'),('blue','087FD5'),('iris','824107'),('teal','009C85'),('rose','E92179'),('grass','269E21'),('leaf','05782E'),('lime','62B71D'),('trunk','8A4319'),('sky','168DFF'),('water','008FCC'),('red','F01936'),('yellow','FFCD00'),('purple','8530E3'),('wood','B56B31'),('stone','DFCBA2'),('cloud','FFFFFF'),('night','303878')]:material(name,col)
 def apply(o,m):
     o.data.materials.append(M[m]);return o
 def smooth(o):
@@ -37,7 +78,7 @@ def smooth(o):
 def group(name,loc=(0,0,0),parent=None):
     o=bpy.data.objects.new(name,None);scene.collection.objects.link(o);o.parent=parent;o.location=loc;return o
 def ell(name,loc,scale,m,parent=None):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=32,ring_count=16)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64,ring_count=32)
     o=bpy.context.object;o.name=name;o.parent=parent;o.location=loc;o.scale=scale;return apply(smooth(o),m)
 def box(name,loc,scale,m,parent=None,bevel=.12):
     bpy.ops.mesh.primitive_cube_add(size=1);o=bpy.context.object;o.name=name;o.parent=parent;o.location=loc;o.dimensions=scale
@@ -60,9 +101,9 @@ def skin(name,parts,parent,m):
     bpy.context.view_layer.objects.active=parts[0];bpy.ops.object.join()
     o=bpy.context.object;o.name=name
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
-    mod=o.modifiers.new('Organic sculpt union','REMESH');mod.mode='VOXEL';mod.voxel_size=.035
+    mod=o.modifiers.new('Organic sculpt union','REMESH');mod.mode='VOXEL';mod.voxel_size=.022
     bpy.ops.object.modifier_apply(modifier=mod.name)
-    sm=o.modifiers.new('Sculpt polish','SMOOTH');sm.factor=1.0;sm.iterations=5;bpy.ops.object.modifier_apply(modifier=sm.name)
+    sm=o.modifiers.new('Sculpt polish','SMOOTH');sm.factor=1.0;sm.iterations=7;bpy.ops.object.modifier_apply(modifier=sm.name)
     o.data.materials.clear();o.data.materials.append(M[m]);smooth(o);return o
 def character(rabbit,x):
     name='Pip' if rabbit else 'Lio';fur='white' if rabbit else 'gold';cream='white' if rabbit else 'cream'
@@ -113,7 +154,7 @@ def aim(o,at):o.rotation_euler=(Vector(at)-o.location).to_track_quat('-Z','Y').t
 bpy.ops.object.camera_add(location=(0,-9.7,3.15));cam=bpy.context.object;aim(cam,(0,0,1.65));cam.data.lens=43;scene.camera=cam
 def light(name,loc,power,size,color):
     d=bpy.data.lights.new(name,'AREA');d.energy=power;d.shape='DISK';d.size=size;d.color=color;o=bpy.data.objects.new(name,d);scene.collection.objects.link(o);o.location=loc;aim(o,(0,0,1));return o
-light('Warm key',(-4,-4,6),1100,5,(1,.88,.70));light('Cool fill',(4,-3,4),750,5,(.72,.87,1));light('Golden rim',(0,4,5),1250,4,(1,.84,.62))
+light('Warm key',(-4,-4,6),1000,3.5,(1,.95,.85));light('Cool fill',(4,-3,4),320,4,(.86,.94,1));light('Golden rim',(0,4,5),850,3,(1,.91,.74))
 worlds={}
 def world(name):
     g=group('Set '+name)
@@ -189,9 +230,7 @@ for name,col in [('apple','red'),('orange','gold'),('circle','blue'),('sun','yel
             for j in range(3):ell('balloon',((j-1)*.45,0,0),(.19,.16,.25),['red','yellow','blue'][j],g)
         else:ell(name,(0,0,0),(.34,.18,.34),col,g)
     prop(name,build)
-# Caption geometry is part of the render, not an external image.
-font=bpy.data.curves.new('Captions','FONT');font.align_x='CENTER';font.align_y='CENTER';font.size=.20
-caption=bpy.data.objects.new('Captions',font);scene.collection.objects.link(caption);caption.parent=cam;caption.location=(0,-1.27,-6.3);caption.rotation_euler=(0,0,0);apply(caption,'white')
+# Captions are added in screen space by FFmpeg after rendering. No light or material can wash them out.
 def pose(ch,t,local,dur,action,mouth,clap):
     w=min(1,max(0,local/.45),max(0,(dur-local)/.45));w=w*w*(3-2*w)
     jump=abs(sin(local*2.5))*.25*w if action=='jump' else 0
@@ -229,10 +268,6 @@ for frame in range(cfg['frames']):
         if e in ('bubbles','balloons'):
             for j,d in enumerate(g.children):d.hide_render=any(q['type']=='pop' and local>=q['at'] for q in s.get('cues',[])[j:j+1])
     if e=='airplane':visible(props['plane'],True)
-    caption.hide_render=not cfg.get('captions',False);caption.data.body=s['line']
-    if len(s['line'])>62:
-        import textwrap
-        caption.data.body='\n'.join(textwrap.wrap(s['line'],62))
     cam.location.x=.08*sin(t*.45);aim(cam,(0,0,1.65))
     scene.render.filepath=os.path.join(out,'frame_%06d.png'%frame)
     bpy.context.view_layer.update();bpy.ops.render.render(write_still=True)
