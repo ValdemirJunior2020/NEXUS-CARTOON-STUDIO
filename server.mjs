@@ -1,3 +1,4 @@
+import {storybookRoute,storybookBusy} from './storybook-render.mjs';
 import {productionVersion,productionStatus,renderProduction} from './blender-production.mjs';
 import {raeaVersion,raeaStatus,renderRaea} from './raea-render.mjs';
 import http from 'node:http';
@@ -16,7 +17,7 @@ const require=createRequire(import.meta.url);
 function ffmpegPath(){try{return require('ffmpeg-static')||'ffmpeg';}catch{return 'ffmpeg';}}
 let converting=false;
 async function compress(req,res){
- if(converting)return send(res,409,{error:'Another video is being compressed.'});
+ if(storybookBusy()||converting)return send(res,409,{error:'Another video is being compressed.'});
  converting=true;let dir;try{
  dir=await mkdtemp(join(tmpdir(),'nexus-video-'));const input=join(dir,req.headers['content-type'].startsWith('video/mp4')?'input.mp4':'input.webm'),output=join(dir,'output.mp4');let size=0;
  await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>200*1024*1024)return cb(Error('Recording exceeds 200 MB. Use a shorter cartoon.'));cb(null,chunk);}}),createWriteStream(input));
@@ -27,7 +28,7 @@ async function compress(req,res){
 }
 
 async function renderFrames(req,res,hd=false){
- if(converting)return send(res,409,{error:'Another video is encoding.'});converting=true;let dir;
+ if(storybookBusy()||converting)return send(res,409,{error:'Another video is encoding.'});converting=true;let dir;
  try{
  dir=await mkdtemp(join(tmpdir(),'nexus-frames-'));const packet=join(dir,'packet.bin'),frames=join(dir,'frames.jpg'),audio=join(dir,'audio.wav'),output=join(dir,'final.mp4');let size=0;
  await pipeline(req,new Transform({transform(chunk,enc,cb){size+=chunk.length;if(size>690*1024*1024)return cb(Error('Export too large.'));cb(null,chunk);}}),createWriteStream(packet));
@@ -40,27 +41,29 @@ async function renderFrames(req,res,hd=false){
 import {normalize} from './public/story.mjs';
 const port=43172;
 const origin='http://127.0.0.1:'+port;
-const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs','/cues.mjs':'cues.mjs','/library.mjs':'library.mjs','/worlds.mjs':'worlds.mjs','/movie.mjs':'movie.mjs'};
+const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs','/cues.mjs':'cues.mjs','/library.mjs':'library.mjs','/worlds.mjs':'worlds.mjs','/movie.mjs':'movie.mjs','/storybook.mjs':'storybook.mjs'};
 const mime={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>24000)throw Error('Request too large');}return JSON.parse(s);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
 const server=http.createServer({requestTimeout:1200000},async(req,res)=>{
 try{
 if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)return send(res,403,{error:'Local access only'});
-const path=new URL(req.url,origin).pathname;
+const url=new URL(req.url,origin),path=url.pathname;
+if(path.startsWith('/api/storybook/'))return await storybookRoute(req,res,url,ffmpegPath(),converting||previewStatus().status==='running');
+if(req.method==='GET'&&/^\/storybook\/[a-z0-9-]+\.(webp|png|jpg)$/.test(path)){try{const b=await readFile(new URL('./public'+path,import.meta.url));res.writeHead(200,{'Content-Type':path.endsWith('.webp')?'image/webp':path.endsWith('.png')?'image/png':'image/jpeg','Cache-Control':'no-store'});return res.end(b);}catch{return send(res,404,{error:'Art asset not found'});}}
 if(req.method==='GET'&&path==='/api/production/engine')return send(res,200,{version:await productionVersion()});
 if(req.method==='GET'&&path==='/api/production/status')return send(res,200,productionStatus());
-if(req.method==='POST'&&path==='/api/production/render'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Local render only'});if(converting||previewStatus().status==='running')return send(res,409,{error:'Renderer busy'});converting=true;try{const out=await renderProduction(req,ffmpegPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':out.length,'Cache-Control':'no-store'});return res.end(out);}finally{converting=false;}}
+if(req.method==='POST'&&path==='/api/production/render'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Local render only'});if(storybookBusy()||converting||previewStatus().status==='running')return send(res,409,{error:'Renderer busy'});converting=true;try{const out=await renderProduction(req,ffmpegPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':out.length,'Cache-Control':'no-store'});return res.end(out);}finally{converting=false;}}
 
 if(req.method==='GET'&&path==='/api/raea/engine')return send(res,200,{version:await raeaVersion()});
 if(req.method==='GET'&&path==='/api/raea/status')return send(res,200,raeaStatus());
-if(req.method==='POST'&&path==='/api/raea/render'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Local render only'});if(converting||previewStatus().status==='running')return send(res,409,{error:'Renderer busy'});converting=true;try{const out=await renderRaea(req,ffmpegPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':out.length,'Cache-Control':'no-store'});return res.end(out);}finally{converting=false;}}
+if(req.method==='POST'&&path==='/api/raea/render'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return send(res,403,{error:'Local render only'});if(storybookBusy()||converting||previewStatus().status==='running')return send(res,409,{error:'Renderer busy'});converting=true;try{const out=await renderRaea(req,ffmpegPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':out.length,'Cache-Control':'no-store'});return res.end(out);}finally{converting=false;}}
 
 if(req.method==='GET'&&path==='/api/3d/assets')return send(res,200,await assetStatus());
 if(req.method==='GET'&&path==='/api/3d/still'){if(previewStatus().status!=='still')return send(res,404,{error:'Still not ready'});const png=await readFile(stillPath());res.writeHead(200,{'Content-Type':'image/png','Content-Length':png.length,'Cache-Control':'no-store'});return res.end(png);}
 if(req.method==='GET'&&path==='/api/3d/status')return send(res,200,previewStatus());
 if(req.method==='GET'&&path==='/api/3d/video'){if(previewStatus().status!=='done')return send(res,404,{error:'Preview not ready'});const video=await readFile(previewPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':video.length,'Cache-Control':'no-store'});return res.end(video);}
-if(req.method==='POST'&&path==='/api/3d/start'){if(![origin,'http://localhost:'+port].includes(req.headers.origin))return send(res,403,{error:'Local request required'});if(previewStatus().status==='running'||converting)return send(res,409,{error:'Renderer busy'});launchPreview(ffmpegPath(),await body(req)).catch(console.error);return send(res,202,{started:true});}
+if(req.method==='POST'&&path==='/api/3d/start'){if(![origin,'http://localhost:'+port].includes(req.headers.origin))return send(res,403,{error:'Local request required'});if(storybookBusy()||previewStatus().status==='running'||converting)return send(res,409,{error:'Renderer busy'});launchPreview(ffmpegPath(),await body(req)).catch(console.error);return send(res,202,{started:true});}
 if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];res.writeHead(200,{'Content-Type':mime[f.split('.').pop()],'Cache-Control':'no-store'});return res.end(await readFile(new URL('./public/'+f,import.meta.url)));}
 if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}let voice=false;try{const r=await fetch('http://127.0.0.1:8776/api/status',{signal:AbortSignal.timeout(3500)});voice=r.ok&&(await r.json()).ready===true;}catch{}return send(res,200,{models,platform:process.platform,voice});}
 if(path==='/api/render-frames')return send(res,410,{error:'Canvas export disabled. Use RAEA.'});

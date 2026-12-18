@@ -49,3 +49,18 @@ The default export now uses local Blender Eevee, with original organically remes
 
 ### Cinema quality update
 Default: 1920x1080 Blender Cycles, 192 adaptive samples, denoising, HIP when supported, CPU otherwise. Standard saturated color pipeline, stronger pigments, subtle material bump detail and higher-resolution character geometry. No fixed render/encoding timeout. Uses FFmpeg libass bold white captions on dark boxes, not 3D text. Eevee 720p is available only as a faster alternative. Long renders may consume substantial temporary disk space; use the short sample first. Requires a FFmpeg build with libass (normally ffmpeg-static). Visual quality must be checked on the actual machine.
+
+## Storybook Cinema — recommended
+Storybook is a new 2.5D production engine: original AI-created, pre-rendered 3D-style characters and rich scenic artwork, composited with live effects and motion. Blender remains selectable as a legacy engine, but is not required. The 1080p camera draws frames at 1920×1080 and streams batches into FFmpeg instead of waiting for ray-traced 3D frames or retaining an entire film's JPEGs in browser memory. The nine unique backgrounds cover ten chapters (numbers and animals share the pond). Character poses are raster sprites, not a skeletal 3D rig; speech uses amplitude-based mouth pose selection. The 8-second visual test skips TTS and includes the music/effects track. It is meant for quick visual approval before generating the full narrated film. Actual speed depends on the machine. Outputs are stored in exports/storybook and can be downloaded in the studio. The generated backgrounds and characters are replaceable files under public/storybook.
+
+### External artwork production options
+The supplied reference images depict nine actual open-source tools, plus two promotional slides. The default renderer deliberately does not launch nine separate applications for every frame. The compatible artwork workflow is:
+- **Synfig Studio and Friction:** create tweened character or prop animation; export PNG artwork/frames for future sprite sets.
+- **Pencil2D:** draw hand-animated key poses and expressions; export transparent PNG poses, convert to WebP and replace the corresponding character files.
+- **SVG.js and Theatre.js:** author vector artwork and keyframe motion for future web-based animation modules. The current runtime uses its own Canvas motion and does not install these packages.
+- **Effekseer:** author particle sequences offline; export effects imagery for future overlays. Current effects are original procedural Canvas effects.
+- **Natron:** composite and color grade background plates, export still images, convert to WebP and replace matching scene backgrounds.
+- **FreeMoCap:** capture real movement for future retargeted 3D character rigs; it is not a direct renderer for raster sprites.
+- **OpenVDB:** author volumetric effects upstream in a compatible 3D application and bake into background or effect plates. It is not a stand-alone cartoon renderer.
+
+None of those external packages is automatically installed or invoked by Storybook Cinema. They are optional artist tools, not a requirement to render the movie. Existing Blender and RAEA paths remain intact. For custom artwork, filenames and dimensions are important: background files use a wide 16:9 composition; each actor pose is a square transparent WebP with the feet near the bottom. The current assets were generated specifically for this studio, not copied from the reference posters. The default movie is one English screenplay with one introduction, ten linked chapters, continuous audio and chapter crossfades.
