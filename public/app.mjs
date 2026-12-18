@@ -1,5 +1,5 @@
 import {loadStorybook,paintStorybook,paintCaptions} from './storybook.mjs';
-import {movie} from './movie.mjs';
+import {movie,fullMovie} from './movie.mjs';
 import {paintWorld,worldMotion,indoor} from './worlds.mjs';
 import {demo,demoPt,colorsEpisode,normalize,total,at} from './story.mjs';
 import {episodes} from './library.mjs';
@@ -18,12 +18,20 @@ const say=s=>{const msg=batchPrefix+s;$('message').textContent=msg;if(batchActiv
 function ellipse(x,y,rx,ry,c){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle=c;ctx.fill();}
 function line(x,y,x2,y2,c,w){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.strokeStyle=c;ctx.lineWidth=w;ctx.lineCap='round';ctx.stroke();}
 let fxNodes=[];
-let artReady=false,exportingFrames=false;
+let artReady=false,exportingFrames=false,transitionCache=null;
 function draw(){ctx.setTransform(canvas.width/1280,0,0,canvas.height/720,0,0);const {s,i,local}=at(story,time);
 if(artReady&&$('quality').value.startsWith('storybook')){
   const prior=story.scenes[i-1], change=prior&&(prior.world||story.world)!==(s.world||story.world);
   paintStorybook(ctx,s,i,local,story.world,mouthLevel);
-  if(change&&local<.7){ctx.save();ctx.globalAlpha=1-Math.min(1,local/.7);paintStorybook(ctx,prior,i-1,Math.max(0,prior.seconds-.04),story.world,mouthLevel);ctx.restore();}
+  if(change&&local<.8){
+    if(!transitionCache||transitionCache.story!==story||transitionCache.scene!==i||transitionCache.canvas.width!==canvas.width){
+      const outgoing=document.createElement('canvas');outgoing.width=canvas.width;outgoing.height=canvas.height;
+      const layer=outgoing.getContext('2d');layer.scale(outgoing.width/1280,outgoing.height/720);
+      paintStorybook(layer,prior,i-1,Math.max(0,prior.seconds-.04),story.world,()=>0);
+      transitionCache={story,scene:i,canvas:outgoing};
+    }
+    const u=Math.min(1,local/.8);ctx.save();ctx.globalAlpha=1-u*u*(3-2*u);ctx.drawImage(transitionCache.canvas,0,0,1280,720);ctx.restore();
+  }
   if($('captions').checked)paintCaptions(ctx,s.line);
   if(!exportingFrames)updateTimeline(i);return;
 }
@@ -44,7 +52,7 @@ function tick(now){if(!playing)return;time+=Math.min(.2,(now-last)/1000);last=no
 function stop(){playing=false;stopAudio();$('play').textContent='▶ Play';if(recorder&&recorder.state==='recording')recorder.stop();}
 async function play(){if(playing){stop();return;}if(time>=total(story))time=0;await initAudio();playing=true;last=performance.now();$('play').textContent='Ⅱ Pause';requestAnimationFrame(tick);}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function refresh(){stop();time=0;buffers=[];finishedVideo=null;rawVideo=null;$('downloadFinished').disabled=true;$('retryMp4').hidden=true;$('retryMp4').disabled=true;$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap','wash']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
+function refresh(){transitionCache=null;stop();time=0;buffers=[];finishedVideo=null;rawVideo=null;$('downloadFinished').disabled=true;$('retryMp4').hidden=true;$('retryMp4').disabled=true;$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap','wash']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
 async function task(fn){if(busy)return;busy=true;startLoading();let failed=false;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){failed=true;say(e.message);}finally{finishLoading(failed);busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);$('downloadFinished').disabled=!finishedVideo;$('stopBatch').hidden=true;$('retryMp4').hidden=!rawVideo;$('retryMp4').disabled=!rawVideo;$('download3d').disabled=$('video3d').hidden;}}
 async function post(path,data){const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error((await r.json()).error);return r;}
 $('generate').onclick=()=>task(async()=>{stop();say('Local AI director is writing…');story=normalize({...await (await post('/api/story',{idea:$('idea').value,model:$('model').value,language:$('language').value})).json(),language:$('language').value});refresh();say('Storyboard ready. Edit any scene.');});
@@ -61,7 +69,7 @@ async function prepareVoices(){
  }finally{controls.forEach((c,i)=>c.disabled=old[i]);}
 }
 $('voice').onclick=()=>task(prepareVoices);
-function mouthLevel(index,t){const b=buffers[index];if(!b||t<LEAD||t-LEAD>=b.duration)return 0;const pcm=b.getChannelData(0),center=Math.floor((t-LEAD)*b.sampleRate),radius=Math.floor(b.sampleRate*.018);let sum=0,n=0;for(let k=Math.max(0,center-radius);k<Math.min(pcm.length,center+radius);k++){sum+=pcm[k]*pcm[k];n++;}return Math.min(1,Math.max(0,(Math.sqrt(sum/Math.max(1,n))-.012)*9));}
+function mouthLevel(index,t){const b=buffers[index];if(!b||t<LEAD||t-LEAD>=b.duration)return 0;const pcm=b.getChannelData(0),center=Math.floor((t-LEAD)*b.sampleRate),radius=Math.floor(b.sampleRate*.095);let sum=0,n=0;for(let k=Math.max(0,center-radius);k<Math.min(pcm.length,center+radius);k++){sum+=pcm[k]*pcm[k];n++;}return Math.min(1,Math.max(0,(Math.sqrt(sum/Math.max(1,n))-.012)*9));}
 // Export individual JPEG frames and a PCM audio track, not a browser recording.
 const FPS=24;
 function wavBlob(samples,rate){
@@ -82,27 +90,28 @@ function jpeg(c){return new Promise((resolve,reject)=>c.toBlob(b=>b&&b.size?reso
 let renderedUrl='';
 function clearRaeaPreview(){if(renderedUrl){URL.revokeObjectURL(renderedUrl);renderedUrl='';}$('raeaVideo').hidden=true;$('raeaVideo').removeAttribute('src');$('screen').hidden=false;}
 async function renderBlender(){episodeStarted=performance.now();$('loadingTitle').textContent=story.movie?'Rendering full English movie':batchActive?'Generating all 10 stories':'Rendering Blender 3D video';$('loadingEpisode').textContent=batchPrefix+story.title;tickLoading();say('Checking Blender production engine…');finishedVideo=null;rawVideo=null;stop();clearRaeaPreview();const engine=await (await fetch('/api/production/engine')).json();if(!engine.version)throw Error('Blender not found. Set BLENDER_EXE or use your installed Blender.');say('Preparing '+(story.language==='en'?'English':'Brazilian Portuguese')+' voices…');await prepareVoices();say('Preparing animation timeline and continuous music…');const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);let poll;try{let start=0;const scenes=story.scenes.map((s,i)=>{const n=Math.max(1,Math.round(s.seconds*FPS)),entry={...s,action:actionFor(s),start,end:start+n,mouth:Array.from({length:n},(_,j)=>Math.round(mouthLevel(i,j/FPS)*1000)/1000),cues:cues(s)};start+=n;return entry;});if(start>14400)throw Error('Maximum 10 minutes');const quality=$('quality').value,hd=quality!=='sd',meta={qualityMode:quality==='eevee'?'eevee':'cinema',language:story.language,movie:story.movie===true,world:story.world||'garden',width:quality==='cinema'?1920:hd?1280:854,height:quality==='cinema'?1080:hd?720:480,frames:start,captions:$('captions').checked,scenes};const wav=await exportAudio(start/FPS),json=new TextEncoder().encode(JSON.stringify(meta)),header=new ArrayBuffer(4);new DataView(header).setUint32(0,json.length,false);say('Blender: rendering 3D animation, voices and effects…');poll=setInterval(async()=>{try{const s=await (await fetch('/api/production/status')).json();if(s.state==='running'&&s.message)say(s.message);}catch{}},1800);const r=await fetch('/api/production/render',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:new Blob([header,json,wav],{type:'application/octet-stream'})});if(!r.ok)throw Error((await r.json()).error);const result=await r.blob();if(result.type!=='video/mp4'||!result.size)throw Error('No Blender MP4 returned');finishedVideo=result;renderedUrl=URL.createObjectURL(result);$('raeaVideo').src=renderedUrl;$('raeaVideo').hidden=false;$('screen').hidden=true;const review=await fetch('/api/production/status').then(r=>r.json()).catch(()=>({}));say((review.reviewWarning?review.reviewWarning+' ':'')+'Blender 3D MP4 ready: '+(result.size/1048576).toFixed(2)+' MB.');}finally{clearInterval(poll);controls.forEach((c,i)=>c.disabled=old[i]);}}
-async function storybookRequest(action,id,payload=new Blob([])){const response=await fetch('/api/storybook/'+action+(id?'?id='+encodeURIComponent(id):''),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:payload});if(!response.ok)throw Error((await response.json()).error||'Frame renderer error');return response;}
+async function storybookRequest(action,id,payload=new Blob([]),fps=null){const response=await fetch('/api/storybook/'+action+(id?'?id='+encodeURIComponent(id):fps?'?fps='+fps:''),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:payload});if(!response.ok)throw Error((await response.json()).error||'Frame renderer error');return response;}
 async function renderStorybook(visualOnly=false){
- episodeStarted=performance.now();$('loadingTitle').textContent=visualOnly?'Quick visual test':story.movie?'Rendering full English movie':'Rendering illustrated movie';$('loadingEpisode').textContent=story.title;
+ episodeStarted=performance.now();$('loadingTitle').textContent=visualOnly?'Quick visual test':story.movie?'Rendering full 10-chapter movie':'Rendering illustrated movie';$('loadingEpisode').textContent=story.title;
  finishedVideo=null;rawVideo=null;stop();clearRaeaPreview();say('Loading original movie artwork…');await loadStorybook();artReady=true;
  if(!visualOnly)await prepareVoices();
  const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
  const width=$('quality').value==='storybook1080'?1920:1280,height=width*9/16;
+ const fps=Number($('frameRate').value);if(![30,60].includes(fps))throw Error('Unsupported frame rate');
  const originalTime=time,originalWidth=canvas.width,originalHeight=canvas.height;
  let session=null;try{
-  const frames=Math.ceil(total(story)*FPS);if(frames>14400)throw Error('Maximum 10 minutes');
-  say('Mixing dialogue, music and sound effects…');const wav=await exportAudio(frames/FPS);
-  session=(await (await storybookRequest('begin',null,wav)).json()).id;
+  const frames=Math.ceil(total(story)*fps);if(frames>1200*fps)throw Error('Maximum 20 minutes');
+  say('Mixing dialogue, music and sound effects…');const wav=await exportAudio(frames/fps);
+  session=(await (await storybookRequest('begin',null,wav,fps)).json()).id;
   exportingFrames=true;canvas.width=width;canvas.height=height;
   let batch=[],bytes=0;
   for(let f=0;f<frames;f++){
-   time=f/FPS;draw();
+   time=f/fps;draw();
    const frame=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Frame encoding failed')),'image/jpeg',.89));
    batch.push(frame);bytes+=frame.size;
    if(batch.length>=32||bytes>=12*1024*1024||f===frames-1){
     await storybookRequest('chunk',session,new Blob(batch));batch=[];bytes=0;
-    say('Frames '+(f+1).toLocaleString()+' / '+frames.toLocaleString()+' · '+Math.round(100*(f+1)/frames)+'%');
+    say(fps+' FPS · Frames '+(f+1).toLocaleString()+' / '+frames.toLocaleString()+' · '+Math.round(100*(f+1)/frames)+'%');
     await new Promise(r=>setTimeout(r,0));
    }
   }
@@ -139,14 +148,14 @@ function fileName(ep){return ep.title.normalize('NFD').replace(/[\u0300-\u036f]/
 const completed=new Map();
 function showCompleted(){const box=$('batchResults');box.replaceChildren();for(const [id,entry] of completed){const b=document.createElement('button');b.textContent='↓ '+entry.title+' ('+(entry.blob.size/1048576).toFixed(1)+' MB)';b.onclick=()=>download(entry.blob,entry.name);box.append(b);}}
 $('stopBatch').onclick=()=>{batchStop=true;$('stopBatch').disabled=true;};
-$('generateAll').onclick=()=>{if(busy){$('batchStatus').textContent='Já existe uma geração em andamento.';return;}batchActive=true;$('batchStatus').textContent='Iniciando geração de 10 histórias…';return task(async()=>{let done=0;batchStop=false;try{if(cinemaBusy)throw Error('Aguarde o render 3D terminar.');$('stopBatch').hidden=false;$('stopBatch').disabled=false;await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));for(const [i,ep] of episodes.entries()){if(batchStop)break;batchPrefix='['+(i+1)+'/10] ';say('Preparando '+ep.title);loadEpisode(ep);await renderVideo();if(!finishedVideo)throw Error('MP4 não disponível.');completed.set(ep.id,{title:ep.title,blob:finishedVideo,name:fileName(ep)});showCompleted();done++;}batchPrefix='';say(done+' de 10 vídeos prontos. Baixe os arquivos na lista.');}catch(e){batchPrefix='';say('Erro após '+done+' de 10 vídeos: '+e.message);throw e;}finally{batchPrefix='';$('stopBatch').hidden=true;batchActive=false;}});};
+$('generateAll').onclick=()=>$('generateMovie').click();
 $('generateAll').disabled=false;
 for(const [i,ep] of episodes.entries()){const card=document.createElement('div');card.className='episode-card';const img=document.createElement('canvas');img.width=160;img.height=90;try{const p=img.getContext('2d');p.scale(160/1280,90/720);paintWorld(p,ep.world);actor(p,405,435,'Lio',.4,'wave',0,false);actor(p,875,435,'Pip',.4,'idle',0,false);card.append(img);}catch(e){console.warn('Thumbnail unavailable:',ep.id,e);}const name=document.createElement('strong');name.textContent=String(i+1).padStart(2,'0')+' '+ep.icon+' '+ep.title.replace('Lio e Pip: ','');card.append(name);const prev=document.createElement('button');prev.textContent='Prévia';prev.onclick=()=>task(async()=>{loadEpisode(ep);say('Prévia carregada.');});const gen=document.createElement('button');gen.className='primary';gen.textContent='Gerar MP4';gen.onclick=()=>task(async()=>{loadEpisode(ep);await renderVideo();});const actions=document.createElement('div');actions.className='episode-actions';actions.append(prev,gen);card.append(actions);$('episodeLibrary').append(card);}
 
 loadStorybook().then(()=>{artReady=true;$('engineStatus').textContent='Storybook engine ready · original rendered artwork';draw();}).catch(e=>{$('engineStatus').textContent='Artwork unavailable: '+e.message;});
 $('quality').onchange=()=>{clearRaeaPreview();draw();};
 
-$('generateMovie').onclick=()=>task(async()=>{loadEpisode(movie);say('Full English movie: 10 connected chapters');await renderVideo();});
-$('previewMovie').onclick=()=>task(async()=>{loadEpisode(movie);say('Full English movie storyboard loaded.');});
+$('generateMovie').onclick=()=>task(async()=>{const chosen=$('language').value;loadEpisode(fullMovie(chosen));if(!$('quality').value.startsWith('storybook'))$('quality').value='storybook1080';say('One full movie: 10 connected chapters');await renderStorybook();});
+$('previewMovie').onclick=()=>task(async()=>{loadEpisode(fullMovie($('language').value));say('Full movie storyboard loaded: 10 chapters.');});
 
-$('goldSample').onclick=()=>task(async()=>{const sample=structuredClone(movie);sample.title='Lio & Pip — 8-second visual test';sample.movie=false;sample.scenes=[{...movie.scenes[4],seconds:4,line:'Look up! An airplane is flying by.'},{...movie.scenes.find(s=>s.effect==='frog'),seconds:4,line:'A little frog! Hop, hop, hop!'}];loadEpisode(sample);$('quality').value='storybook1080';await renderStorybook(true);});
+$('goldSample').onclick=()=>task(async()=>{const sample=structuredClone(movie);sample.title='Lio & Pip — 8-second visual test';sample.movie=false;sample.scenes=[{...movie.scenes[4],seconds:4,line:'Look up! An airplane is flying by.'},{...movie.scenes.find(s=>s.action==='clap'),seconds:4,line:'Clap your hands with us!'}];loadEpisode(sample);$('quality').value='storybook1080';await renderStorybook(true);});

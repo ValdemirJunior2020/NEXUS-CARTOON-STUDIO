@@ -1,9 +1,10 @@
 // Original pre-rendered 3D-look artwork + deterministic 2.5D compositing.
 // All positions are in a 1280x720 virtual stage, independent of export resolution.
 import {paintEffects} from './effects.mjs';
+import {actionFor,clapAmount,clapActive,cues} from './cues.mjs';
 const images=new Map(), W=1280,H=720;
 const worlds=['garden','counting','playroom','orchard','playground','friendship','bathroom','greenhouse','bedroom'];
-const names=[...worlds,...['lio','pip'].flatMap(x=>['idle','talk','wave'].map(p=>x+'-'+p))];
+const names=[...worlds,...['lio','pip'].flatMap(x=>['idle','talk','wave','clap-open','clap-mid','clap-touch'].map(p=>x+'-'+p))];
 export async function loadStorybook(){
  await Promise.all(names.map(async n=>{
   if(images.has(n))return;
@@ -31,31 +32,57 @@ function particles(c,t,world){
  const night=world==='bedroom';
  for(let j=0;j<13;j++){const x=(j*171+t*(night?8:19))%1360-40,y=120+(j*97)%440+Math.sin(t*.8+j)*13;const a=.17+.16*Math.sin(t*1.5+j);ellipse(c,x,y,night?2.7:2.2,night?2.7:2.2,'rgba(255,232,144,'+a+')');}
 }
-function sprite(c,name,x,foot,t,action,level,speaking){
- let key=speaking&&level>.12?'talk':'idle';
- if(action==='wave'&&Math.sin(t*2.4)>.12)key='wave';
- if(action==='clap'&&Math.sin(t*6)>0)key='wave'; // pose-based motion; not a skeletal clap
- if(action==='wash'&&Math.sin(t*5)>0)key='talk';
- const im=images.get(name+'-'+key)||images.get(name+'-idle');if(!im)return;
- const jump=action==='jump'?Math.max(0,Math.sin(t*4))*85:0;
- const walk=action==='walk'?52*Math.sin(t*.75):0;
- const bob=jump+(action==='walk'?Math.abs(Math.sin(t*7))*12:Math.sin(t*2.5)*3);
+// Blend poses in a transparent, isolated surface so the background remains solid.
+let blendCanvas=null;
+function blendPose(a,b,amount){
+ if(!a||!b||amount<=0)return a||b;if(amount>=1)return b;
+ if(!blendCanvas){blendCanvas=document.createElement('canvas');blendCanvas.width=blendCanvas.height=512;}
+ const g=blendCanvas.getContext('2d');g.clearRect(0,0,512,512);g.globalAlpha=1-amount;g.globalCompositeOperation='source-over';g.drawImage(a,0,0);
+ g.globalAlpha=amount;g.globalCompositeOperation='lighter';g.drawImage(b,0,0);g.globalAlpha=1;g.globalCompositeOperation='source-over';return blendCanvas;
+}
+function sprite(c,name,x,foot,t,action,level,speaking,scene){
+ const get=key=>images.get(name+'-'+key);
+ const idle=get('idle');if(!idle)return;
+ let pose=idle,clapping=action==='clap'&&clapActive(scene,t);
+ if(clapping){
+  const q=clapAmount(scene,t),beats=cues(scene).filter(v=>v.type==='clap');
+  const entry=ease((t-(beats[0].at-.30))/.16),exit=ease((beats.at(-1).at+.30-t)/.16);
+  if(entry*exit<.99&&q<.08)pose=blendPose(idle,get('clap-open'),entry*exit);
+  else pose=q<.5?blendPose(get('clap-open'),get('clap-mid'),q*2):blendPose(get('clap-mid'),get('clap-touch'),(q-.5)*2);
+ }
+ // One relaxed wave, not rapid switching throughout the dialogue.
+ const wave=action==='wave'?ease((t-.25)/.32)*ease((1.65-t)/.38):0;
+ if(wave>0&&!clapping)pose=blendPose(idle,get('wave'),wave);
+ let jump=0;
+ if(action==='jump')for(const at of [.65,1.9]){const u=(t-at+.14)/.64;if(u>0&&u<1)jump=Math.max(jump,42*Math.sin(Math.PI*u));}
+ const walk=action==='walk'?-24*(1-ease(t/1.7)):0;
+ const bob=jump+Math.sin(t*1.35)*.8;
  const height=name==='lio'?350:330;
  c.save();c.translate(x+walk,foot);
  const shadow=c.createRadialGradient(0,0,4,0,0,90);shadow.addColorStop(0,'#24311b66');shadow.addColorStop(1,'#24311b00');ellipse(c,0,0,97,21,shadow);
- c.translate(0,-bob);c.rotate(Math.sin(t*2.1)*(action==='walk'?.05:.013));c.scale(1+.013*Math.sin(t*2),1-.013*Math.sin(t*2));c.drawImage(im,-height*.5,-height,height,height);c.restore();
+ c.translate(0,-bob);c.rotate(Math.sin(t*.9)*.003);c.scale(1+.002*Math.sin(t*1.15),1-.002*Math.sin(t*1.15));
+ c.drawImage(pose,-height*.5,-height,height,height);
+ // Animate only the muzzle: the original talk sprites are offset about 27 px.
+ // This keeps the head, eyes, torso, feet and tail stationary while speaking.
+ if(speaking&&level>.045&&!clapping&&wave<.06){
+  const k=height/512,dx=name==='lio'?27:26,dy=2;
+  c.save();c.translate(-height*.5,-height);c.scale(k,k);
+  c.beginPath();if(name==='lio')c.ellipse(278,195,66,46,0,0,Math.PI*2);else c.ellipse(304,238,48,37,0,0,Math.PI*2);c.clip();
+  c.globalAlpha=ease((level-.045)/.4);c.drawImage(get('talk'),dx,dy);c.restore();
+ }
+ c.restore();
 }
 export function paintStorybook(c,s,i,t,world,level=()=>0){
  world=resolvedWorld(s.world||world);const im=images.get(world);if(!im)return false;
  const night=world==='bedroom',outside=!['playroom','bathroom','bedroom','greenhouse'].includes(world);
- c.save();const zoom=1.035+.035*ease(t/Math.max(1,s.seconds));const pan=Math.sin(i*2.17)*19+Math.sin(t*.14)*11;
+ c.save();const zoom=1.025+.012*ease(t/Math.max(1,s.seconds));const pan=Math.sin(t*.12)*5;
  c.translate(W/2+pan,H/2);c.scale(zoom,zoom);c.translate(-W/2,-H/2);c.drawImage(im,0,0,W,H);
  if(outside)sky(c,t+i*2,s.effect==='airplane');
  if(s.effect==='fish'||s.effect==='frog')aquatic(c,t,s.effect);else if(!['airplane','birds'].includes(s.effect))paintEffects(c,s,t);
  particles(c,t,world);
- const action=s.action||'idle';const feet=night?600:604;
- sprite(c,'lio',405,feet,t,s.speaker==='Lio'||action==='clap'?action:'idle',level(i,t),s.speaker==='Lio');
- sprite(c,'pip',875,feet,t+.2,s.speaker==='Pip'||action==='clap'?action:'idle',level(i,t),s.speaker==='Pip');
+ const action=actionFor(s)||'idle';const feet=night?600:604;
+ sprite(c,'lio',405,feet,t,s.speaker==='Lio'||action==='clap'?action:'idle',level(i,t),s.speaker==='Lio',s);
+ sprite(c,'pip',875,feet,t,s.speaker==='Pip'||action==='clap'?action:'idle',level(i,t),s.speaker==='Pip',s);
  c.restore();
  // Soft edge darkening improves focus without bleaching the saturated artwork.
  const v=c.createRadialGradient(640,350,220,640,350,760);v.addColorStop(0,'#0000');v.addColorStop(1,'#071a3d44');c.fillStyle=v;c.fillRect(0,0,W,H);

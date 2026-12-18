@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pipeline} from 'node:stream/promises';
 let job=null;
-const LIMIT=32*1024*1024, MAX=2*1024*1024*1024;
+const LIMIT=32*1024*1024, AUDIO_LIMIT=64*1024*1024, MAX=48*1024*1024*1024;
 export const storybookBusy=()=>Boolean(job);
 const json=(res,status,payload)=>{res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(payload));};
 async function bytes(req,max){const parts=[];let n=0;for await(const part of req){n+=part.length;if(n>max)throw Error('Upload chunk too large');parts.push(part);}return Buffer.concat(parts);}
@@ -17,14 +17,15 @@ export async function storybookRoute(req,res,url,ffmpeg,otherBusy=false){
  if(req.method!=='POST'||!['http://127.0.0.1:43172','http://localhost:43172'].includes(req.headers.origin)||req.headers['content-type']!=='application/octet-stream')return json(res,403,{error:'Local render only'});
  if(action==='begin'){
   if(job||otherBusy)return json(res,409,{error:'Another renderer is busy'});
+  const fps=Number(url.searchParams.get('fps')||24);if(![24,30,60].includes(fps))return json(res,400,{error:'Unsupported frame rate'});
   const j={id:randomUUID(),dir:await mkdtemp(join(tmpdir(),'nexus-storybook-')),bytes:0,closed:false,busy:true};
   if(job){await dispose(j);return json(res,409,{error:'Another renderer is busy'});}
   job=j;pulse(j);
   try{
-   const wav=await bytes(req,LIMIT);
+   const wav=await bytes(req,AUDIO_LIMIT);
    if(wav.length<44||wav.toString('ascii',0,4)!=='RIFF'||wav.toString('ascii',8,12)!=='WAVE')throw Error('Expected PCM WAV');
    const audio=join(j.dir,'audio.wav');j.output=join(j.dir,'movie.mp4');await writeFile(audio,wav);
-   const p=j.p=spawn(ffmpeg,['-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate','24','-c:v','mjpeg','-i','pipe:0','-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-shortest',j.output],{windowsHide:true,stdio:['pipe','ignore','pipe']});
+   const p=j.p=spawn(ffmpeg,['-hide_banner','-loglevel','error','-y','-f','image2pipe','-framerate',String(fps),'-c:v','mjpeg','-i','pipe:0','-i',audio,'-map','0:v:0','-map','1:a:0','-c:v','libx264','-preset','veryfast','-crf','18','-pix_fmt','yuv420p','-c:a','aac','-b:a','128k','-movflags','+faststart','-shortest',j.output],{windowsHide:true,stdio:['pipe','ignore','pipe']});
    let error='';p.stderr.on('data',d=>error=(error+d).slice(-4000));p.stdin.on('error',()=>{});
    j.done=new Promise(resolve=>{p.once('error',e=>{j.closed=true;resolve({code:-1,error:e.message});});p.once('close',code=>{j.closed=true;resolve({code,error});});});
    j.busy=false;return json(res,200,{id:j.id});

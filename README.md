@@ -64,3 +64,10 @@ The supplied reference images depict nine actual open-source tools, plus two pro
 - **OpenVDB:** author volumetric effects upstream in a compatible 3D application and bake into background or effect plates. It is not a stand-alone cartoon renderer.
 
 None of those external packages is automatically installed or invoked by Storybook Cinema. They are optional artist tools, not a requirement to render the movie. Existing Blender and RAEA paths remain intact. For custom artwork, filenames and dimensions are important: background files use a wide 16:9 composition; each actor pose is a square transparent WebP with the feet near the bottom. The current assets were generated specifically for this studio, not copied from the reference posters. The default movie is one English screenplay with one introduction, ten linked chapters, continuous audio and chapter crossfades.
+
+### Calm Motion update
+- Storybook defaults to true 30 FPS; 60 FPS is selectable. Both are passed to FFmpeg as the source frame rate (not interpolation). Legacy Blender remains 24 FPS.
+- Lio and Pip have separate open, approaching and touching clapping poses, matched to the same three cue timestamps that trigger audio. Body movement is reduced and speaking animation is localized to the mouth. Poses are 2.5D crossfades, not a skeletal rig.
+- The main full-movie button renders one file, with the selected language. English uses the continuous original screenplay; Portuguese includes every original lesson, links between ten chapters and only one opening and ending. The separate ten-file batch is removed. Individual episode rendering is optional.
+- Storybook accepts up to 20 minutes and streams JPEG batches rather than retaining all frames. 60 FPS renders twice as many frames as 30 FPS, so start with 30 FPS.
+- New original transparent pose atlas was created with built-in image generation using the existing character atlas as identity reference: same character, proportions, lighting, three clapping positions (hands open, closer, touching), then extracted into six WebP files under public/storybook.

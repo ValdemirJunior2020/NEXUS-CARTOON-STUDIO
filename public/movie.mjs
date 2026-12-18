@@ -1,3 +1,4 @@
+import {episodes} from './library.mjs';
 // Original continuous English screenplay. Each chapter carries its own 3D world.
 const chapters=[
 ['garden','Colors','rainbow',[
@@ -64,3 +65,15 @@ const chapters=[
 ['Pip',"Good night, little friend. Sweet dreams. See you next time!",'wave','moon']]]
 ];
 export const movie={title:'Lio & Pip: A Wonderful Day of Discovery',language:'en',world:'garden',movie:true,scenes:chapters.flatMap(([world,chapter,transition,rows],i)=>rows.map(([speaker,line,action,effect,label=''],j)=>({world,chapter,transition:i>0&&j===0?transition:'',speaker,line,action,effect,label,seconds:6,setting:world==='wildlife'||world==='counting'?'pond':world==='bedroom'?'space':'garden'})))};
+
+// Portuguese compilation: retain every lesson scene, but introduce the cast only once.
+const ptTransitions=['','stars','butterfly','circle','apple','stars','hearts','bubbles','leaves','moon'];
+const ptLinks=['','Agora vamos contar juntos no lago!','Vamos conhecer os animais que moram por aqui!','Vamos brincar com as formas!','Que tal visitar o pomar e conhecer as frutas?','Depois do lanche, vamos nos movimentar!','Agora vamos descansar e conversar sobre sentimentos.','Antes do próximo lanche, precisamos lavar as mãos.','Vamos cuidar das plantinhas da natureza!','O dia está terminando. Vamos para casa descansar.'];
+export const moviePt={title:'Lio e Pip: Um Dia de Descobertas',language:'pt',world:'garden',movie:true,scenes:episodes.flatMap((ep,i)=>{
+ const decorate=s=>({...s,world:ep.world,chapter:ep.title.replace('Lio e Pip: ',''),transition:''});
+ const lesson=ep.scenes.slice(2,-2).map(decorate);
+ const intro=i===0?ep.scenes.slice(0,2).map(decorate):[{...decorate(lesson[0]),speaker:i%2?'Pip':'Lio',line:ptLinks[i],action:'idle',effect:ptTransitions[i],label:'',seconds:5,transition:ptTransitions[i]}];
+ const outro=i===episodes.length-1?ep.scenes.slice(-2).map(decorate):[];
+ return [...intro,...lesson,...outro];
+})};
+export const fullMovie=language=>language==='en'?movie:moviePt;
