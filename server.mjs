@@ -1,3 +1,4 @@
+import {cartoonVoiceRequest} from './voice-profile.mjs';
 import {storybookRoute,storybookBusy} from './storybook-render.mjs';
 import {productionVersion,productionStatus,renderProduction} from './blender-production.mjs';
 import {raeaVersion,raeaStatus,renderRaea} from './raea-render.mjs';
@@ -41,7 +42,7 @@ async function renderFrames(req,res,hd=false){
 import {normalize} from './public/story.mjs';
 const port=43172;
 const origin='http://127.0.0.1:'+port;
-const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs','/cues.mjs':'cues.mjs','/library.mjs':'library.mjs','/worlds.mjs':'worlds.mjs','/movie.mjs':'movie.mjs','/storybook.mjs':'storybook.mjs','/page-turn.mjs':'page-turn.mjs','/five-minute.mjs':'five-minute.mjs'};
+const staticFiles={'/':'index.html','/app.mjs':'app.mjs','/story.mjs':'story.mjs','/style.css':'style.css','/effects.mjs':'effects.mjs','/art.mjs':'art.mjs','/cues.mjs':'cues.mjs','/library.mjs':'library.mjs','/worlds.mjs':'worlds.mjs','/movie.mjs':'movie.mjs','/storybook.mjs':'storybook.mjs','/page-turn.mjs':'page-turn.mjs','/five-minute.mjs':'five-minute.mjs','/audio-mix.mjs':'audio-mix.mjs'};
 const mime={html:'text/html; charset=utf-8',mjs:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8'};
 async function body(req){let s='';for await(const c of req){s+=c;if(s.length>24000)throw Error('Request too large');}return JSON.parse(s);}
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data));}
@@ -76,11 +77,10 @@ const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers
 if(!r.ok)throw Error('Ollama returned '+r.status);return send(res,200,normalize(JSON.parse((await r.json()).response)));
 }
 if(path==='/api/voice'){
- const text=String(data.line||'').trim().slice(0,300);if(!text)return send(res,400,{error:'Dialogue is empty.'});
- // Reuse the existing Nexus Voice Studio Qwen3-TTS service on this computer.
- const rabbit=data.speaker==='Pip';
+ const payload=cartoonVoiceRequest(data);if(!payload.text)return send(res,400,{error:'Dialogue is empty.'});
+ // Reuse the installed AMD Qwen3-TTS service; no model or speaker replacement.
  let voice;
- try{voice=await fetch('http://127.0.0.1:8776/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,title:'Cartoon '+(rabbit?'Pip':'Lio'),speaker:rabbit?'Vivian':'Ryan',language:data.language==='pt'?'Portuguese':'English',style:'Energetic',pace:'Natural',intensity:3,direction:data.language==='pt'?(rabbit?'Fale exclusivamente em português brasileiro, com sotaque natural do Brasil, como uma personagem alegre de desenho infantil. Pronuncie as palavras com ritmo de conversa, sem sotaque europeu, sem arrastar sílabas e sem pausas artificiais. Voz leve, carinhosa e expressiva.':'Fale exclusivamente em português brasileiro, com sotaque natural do Brasil, como um apresentador jovem e alegre de desenho infantil. Ritmo de conversa brasileiro, fluido e animado, sem alongar vogais, sem voz grave robótica e sem pausas exageradas. Diga a frase inteira com entusiasmo natural, sem cantar nem falar em câmera lenta.'):(rabbit?'A cheerful curious cartoon rabbit, natural conversational delivery, no stretched syllables.':'A friendly upbeat young cartoon lion, natural conversational rhythm, no stretched syllables or robotic cadence.')}),signal:AbortSignal.timeout(600000)});}
+ try{voice=await fetch('http://127.0.0.1:8776/api/speech',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(600000)});}
  catch(e){throw Error('Cannot reach Nexus Voice Studio on port 8776. Open ELEVEN-LABS-cLONE and run START-AMD.bat first. '+e.message);}
  if(!voice.ok){let detail;try{detail=(await voice.json()).detail;}catch{}throw Error('Nexus Voice Studio: '+(typeof detail==='string'?detail:'Speech request failed ('+voice.status+').'));}
  const wav=Buffer.from(await voice.arrayBuffer());if(wav.length<100||wav.toString('ascii',0,4)!=='RIFF'||wav.toString('ascii',8,12)!=='WAVE')throw Error('Nexus Voice Studio returned invalid WAV audio.');

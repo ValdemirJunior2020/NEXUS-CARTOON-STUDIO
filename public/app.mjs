@@ -1,3 +1,4 @@
+import {mixSceneAudio} from './audio-mix.mjs';
 import {fiveMinuteMovie,fitFiveMinutes} from './five-minute.mjs';
 import {PAGE_SECONDS,chapterChanged,paintPageTurn} from './page-turn.mjs';
 import {loadStorybook,paintStorybook,paintCaptions} from './storybook.mjs';
@@ -49,14 +50,19 @@ function draw(){
   }
   paintPageTurn(ctx,transitionCache.canvas,local);
  }
- if(!exportingFrames)updateTimeline(i);
+ if(!exportingFrames){updateTimeline(i);updateQualityBadge();}
+}
+function updateQualityBadge(){
+ const q=$('quality'),badge=$('qualityBadge');if(!q||!badge)return;
+ const label=q.value==='vector720'?'Vector 2D · 720p · 24 FPS':q.value.startsWith('storybook')?'Storybook · '+(q.value==='storybook1080'?'1080p':'720p')+' · '+$('frameRate').value+' FPS':q.selectedOptions[0].textContent;
+ if(badge.textContent!==label)badge.textContent=label;
 }
 function updateTimeline(i){$('seek').value=time;$('clock').textContent=Math.floor(time/60)+':'+String(Math.floor(time%60)).padStart(2,'0');if(!busy||playing)document.querySelectorAll('.scene').forEach((el,j)=>el.classList.toggle('active',j===i));}
 function stopAudio(){for(const n of fxNodes){try{n.stop()}catch{}}fxNodes=[];if(source){try{source.stop()}catch{}source=null;}currentScene=-1;}
 async function initAudio(){if(!audio){audio=new AudioContext();destination=audio.createMediaStreamDestination();}await audio.resume();}
 function syncAudio(){const {s,i,local}=at(story,time);if(i===currentScene)return;stopAudio();currentScene=i;if(!audio)return;for(const q of cues(s))if(q.at>=local)fxNodes.push(sound(audio,q.type,audio.currentTime+q.at-local));const b=buffers[i],lead=leadFor(s),skip=Math.max(0,local-lead);if(b&&skip<b.duration){source=audio.createBufferSource();source.buffer=b;source.connect(audio.destination);source.connect(destination);const d=Math.min(b.duration-skip,s.seconds-Math.max(local,lead));if(d>0)source.start(audio.currentTime+Math.max(0,lead-local),skip,d);}}
 function tick(now){if(!playing)return;time+=Math.min(.2,(now-last)/1000);last=now;if(time>=total(story)){time=total(story);draw();stop();return;}syncAudio();draw();requestAnimationFrame(tick);}
-function stop(){playing=false;stopAudio();$('play').textContent='▶ Play';if(recorder&&recorder.state==='recording')recorder.stop();}
+function stop(){playing=false;stopAudio();$('lioVoicePreview')?.pause();$('play').textContent='▶ Play';if(recorder&&recorder.state==='recording')recorder.stop();}
 async function play(){if(playing){stop();return;}if(time>=total(story))time=0;await initAudio();playing=true;last=performance.now();$('play').textContent='Ⅱ Pause';requestAnimationFrame(tick);}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 function refresh(){transitionCache=null;stop();time=0;buffers=[];finishedVideo=null;rawVideo=null;$('downloadFinished').disabled=true;$('retryMp4').hidden=true;$('retryMp4').disabled=true;$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap','wash']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
@@ -71,14 +77,28 @@ const voiceCache=new Map();
 let cancelRequested=false,voiceAbort=null;
 function checkCancelled(){if(cancelRequested)throw Error("Production cancelled. Prepared voices are retained for retry.");}
 async function prepareVoices(){
+ $('lioVoicePreview').pause();
  if(buffers.length===story.scenes.length&&buffers.every(Boolean))return;
  stop();await initAudio();const prepared=[];const cache=voiceCache;const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
  try{
- for(let i=0;i<story.scenes.length;i++){checkCancelled();say('Gerando voz '+(i+1)+' / '+story.scenes.length+'…');const scene=story.scenes[i],key=story.language+'|'+scene.speaker+'|'+scene.line;let b=cache.get(key);if(!b){voiceAbort=new AbortController();const r=await post('/api/voice',{...scene,language:story.language},voiceAbort.signal);b=trimSpeech(audio,await audio.decodeAudioData(await r.arrayBuffer()));cache.set(key,b);if(cache.size>160)cache.delete(cache.keys().next().value);}const pcm=b.getChannelData(0);let peak=0;for(let j=0;j<pcm.length;j++)peak=Math.max(peak,Math.abs(pcm[j]));if(peak<.005)throw Error('Speech engine returned silent audio for scene '+(i+1)+'. Check the installed voice.');prepared.push(b);}
+ for(let i=0;i<story.scenes.length;i++){checkCancelled();say('Gerando voz '+(i+1)+' / '+story.scenes.length+'…');const scene=story.scenes[i],key=JSON.stringify(['expressive-v2',story.language,scene.speaker,scene.world,scene.action,scene.line]);let b=cache.get(key);if(!b){voiceAbort=new AbortController();const r=await post('/api/voice',{...scene,language:story.language},voiceAbort.signal);b=trimSpeech(audio,await audio.decodeAudioData(await r.arrayBuffer()));cache.set(key,b);if(cache.size>160)cache.delete(cache.keys().next().value);}const pcm=b.getChannelData(0);let peak=0;for(let j=0;j<pcm.length;j++)peak=Math.max(peak,Math.abs(pcm[j]));if(peak<.005)throw Error('Speech engine returned silent audio for scene '+(i+1)+'. Check the installed voice.');prepared.push(b);}
  checkCancelled();const durations=story.targetSeconds===300?fitFiveMinutes(story.scenes,prepared.map(b=>b.duration)):story.scenes.map((s,i)=>durationFor(s,prepared[i].duration));story.scenes.forEach((s,i)=>s.seconds=durations[i]);refresh();buffers=prepared;draw();say('Character voices ready. Playback and MP4 include dialogue.');
  }finally{controls.forEach((c,i)=>c.disabled=old[i]);}
 }
 $('voice').onclick=()=>task(prepareVoices);
+let auditionUrl='';
+$('testLioVoice').onclick=()=>task(async()=>{
+ stop();const player=$('lioVoicePreview');player.pause();
+ if(auditionUrl){URL.revokeObjectURL(auditionUrl);auditionUrl='';}
+ player.hidden=true;player.removeAttribute('src');player.load();
+ const language=$('language').value;
+ const line=language==='pt'?'Oba, amiguinho! Eu sou o Lio! Olha só, uma maçã vermelha! Vamos brincar juntos?':'Hello, little friend! I am Lio! Look, a red apple! Shall we play together?';
+ say('Generating one expressive Lio voice sample…');
+ const r=await post('/api/voice',{speaker:'Lio',language,line,world:'garden',action:'wave'});
+ const wav=await r.blob();auditionUrl=URL.createObjectURL(wav);player.src=auditionUrl;player.hidden=false;
+ say('Lio voice sample ready. Listen before rendering your movie.');
+ await player.play().catch(()=>{});
+});
 function mouthLevel(index,t){const b=buffers[index],lead=leadFor(story.scenes[index]);if(!b||t<lead||t-lead>=b.duration)return 0;const pcm=b.getChannelData(0),center=Math.floor((t-lead)*b.sampleRate),radius=Math.floor(b.sampleRate*.095);let sum=0,n=0;for(let k=Math.max(0,center-radius);k<Math.min(pcm.length,center+radius);k++){sum+=pcm[k]*pcm[k];n++;}return Math.min(1,Math.max(0,(Math.sqrt(sum/Math.max(1,n))-.012)*9));}
 // Export individual JPEG frames and a PCM audio track, not a browser recording.
 const FPS=24;
@@ -89,19 +109,17 @@ function wavBlob(samples,rate){
  for(let i=0;i<samples.length;i++){const x=Math.max(-1,Math.min(1,samples[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true);}
  return new Blob([b],{type:'audio/wav'});
 }
-async function exportAudio(seconds){
- const rate=24000,offline=new OfflineAudioContext(1,Math.ceil(seconds*rate),rate);let offset=0;
- for(let i=0;i<story.scenes.length;i++){const s=story.scenes[i],lead=leadFor(s);if(buffers[i]&&offset<seconds){const node=offline.createBufferSource();node.buffer=buffers[i];node.connect(offline.destination);const d=Math.min(s.seconds-lead,buffers[i].duration,seconds-offset-lead);if(d>0)node.start(offset+lead,0,d);}for(const q of cues(s))if(offset+q.at<seconds)sound(offline,q.type,offset+q.at);offset+=s.seconds;}
- // Original soft pentatonic music and gentle scene chimes, mixed below dialogue.
- const notes=[261.63,329.63,392,440,392,329.63,293.66,261.63];for(let t=0,k=0;t<seconds;t+=.8,k++){const o=offline.createOscillator(),g=offline.createGain();o.type='sine';o.frequency.value=notes[k%notes.length];g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.018,t+.05);g.gain.exponentialRampToValueAtTime(.0001,t+.65);o.connect(g);g.connect(offline.destination);o.start(t);o.stop(t+.7);}
- const rendered=await offline.startRendering();const samples=rendered.getChannelData(0);let peak=0;for(let i=0;i<samples.length;i++)peak=Math.max(peak,Math.abs(samples[i]));if(peak<.005)throw Error('Audio mix is silent; export stopped.');return wavBlob(samples,rate);
+async function exportAudio(seconds,visualOnly=false){
+ const {samples,rate}=await mixSceneAudio(story,buffers,seconds,{requireAudible:!visualOnly});
+ return wavBlob(samples,rate);
 }
 function jpeg(c){return new Promise((resolve,reject)=>c.toBlob(b=>b&&b.size?resolve(b):reject(Error('Could not draw video frame')),'image/jpeg',c.width>854?.72:.55));}
 let renderedUrl='';
 function clearRaeaPreview(){if(renderedUrl){URL.revokeObjectURL(renderedUrl);renderedUrl='';}$('raeaVideo').hidden=true;$('raeaVideo').removeAttribute('src');$('screen').hidden=false;}
-async function renderBlender(){episodeStarted=performance.now();$('loadingTitle').textContent=story.movie?'Rendering full English movie':batchActive?'Generating all 10 stories':'Rendering Blender 3D video';$('loadingEpisode').textContent=batchPrefix+story.title;tickLoading();say('Checking Blender production engine…');finishedVideo=null;rawVideo=null;stop();clearRaeaPreview();const engine=await (await fetch('/api/production/engine')).json();if(!engine.version)throw Error('Blender not found. Set BLENDER_EXE or use your installed Blender.');say('Preparing '+(story.language==='en'?'English':'Brazilian Portuguese')+' voices…');await prepareVoices();say('Preparing animation timeline and continuous music…');const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);let poll;try{let start=0;const scenes=story.scenes.map((s,i)=>{const n=Math.max(1,Math.round(s.seconds*FPS)),entry={...s,action:actionFor(s),start,end:start+n,mouth:Array.from({length:n},(_,j)=>Math.round(mouthLevel(i,j/FPS)*1000)/1000),cues:cues(s)};start+=n;return entry;});if(start>14400)throw Error('Maximum 10 minutes');const quality=$('quality').value,hd=quality!=='sd',meta={qualityMode:quality==='eevee'?'eevee':'cinema',language:story.language,movie:story.movie===true,world:story.world||'garden',width:quality==='cinema'?1920:hd?1280:854,height:quality==='cinema'?1080:hd?720:480,frames:start,captions:$('captions').checked,scenes};const wav=await exportAudio(start/FPS),json=new TextEncoder().encode(JSON.stringify(meta)),header=new ArrayBuffer(4);new DataView(header).setUint32(0,json.length,false);say('Blender: rendering 3D animation, voices and effects…');poll=setInterval(async()=>{try{const s=await (await fetch('/api/production/status')).json();if(s.state==='running'&&s.message)say(s.message);}catch{}},1800);const r=await fetch('/api/production/render',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:new Blob([header,json,wav],{type:'application/octet-stream'})});if(!r.ok)throw Error((await r.json()).error);const result=await r.blob();if(result.type!=='video/mp4'||!result.size)throw Error('No Blender MP4 returned');finishedVideo=result;renderedUrl=URL.createObjectURL(result);$('raeaVideo').src=renderedUrl;$('raeaVideo').hidden=false;$('screen').hidden=true;const review=await fetch('/api/production/status').then(r=>r.json()).catch(()=>({}));say((review.reviewWarning?review.reviewWarning+' ':'')+'Blender 3D MP4 ready: '+(result.size/1048576).toFixed(2)+' MB.');}finally{clearInterval(poll);controls.forEach((c,i)=>c.disabled=old[i]);}}
+async function renderBlender(){episodeStarted=performance.now();$('loadingTitle').textContent=story.movie?'Rendering full English movie':batchActive?'Generating all 10 stories':'Rendering Blender 3D video';$('loadingEpisode').textContent=batchPrefix+story.title;tickLoading();say('Checking Blender production engine…');finishedVideo=null;rawVideo=null;stop();clearRaeaPreview();const engine=await (await fetch('/api/production/engine')).json();if(!engine.version)throw Error('Blender not found. Set BLENDER_EXE or use your installed Blender.');say('Preparing '+(story.language==='en'?'English':'Brazilian Portuguese')+' voices…');await prepareVoices();say('Preparing animation timeline and sound effects…');const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);let poll;try{let start=0;const scenes=story.scenes.map((s,i)=>{const n=Math.max(1,Math.round(s.seconds*FPS)),entry={...s,action:actionFor(s),start,end:start+n,mouth:Array.from({length:n},(_,j)=>Math.round(mouthLevel(i,j/FPS)*1000)/1000),cues:cues(s)};start+=n;return entry;});if(start>14400)throw Error('Maximum 10 minutes');const quality=$('quality').value,hd=quality!=='sd',meta={qualityMode:quality==='eevee'?'eevee':'cinema',language:story.language,movie:story.movie===true,world:story.world||'garden',width:quality==='cinema'?1920:hd?1280:854,height:quality==='cinema'?1080:hd?720:480,frames:start,captions:$('captions').checked,scenes};const wav=await exportAudio(start/FPS),json=new TextEncoder().encode(JSON.stringify(meta)),header=new ArrayBuffer(4);new DataView(header).setUint32(0,json.length,false);say('Blender: rendering 3D animation, voices and effects…');poll=setInterval(async()=>{try{const s=await (await fetch('/api/production/status')).json();if(s.state==='running'&&s.message)say(s.message);}catch{}},1800);const r=await fetch('/api/production/render',{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:new Blob([header,json,wav],{type:'application/octet-stream'})});if(!r.ok)throw Error((await r.json()).error);const result=await r.blob();if(result.type!=='video/mp4'||!result.size)throw Error('No Blender MP4 returned');finishedVideo=result;renderedUrl=URL.createObjectURL(result);$('raeaVideo').src=renderedUrl;$('raeaVideo').hidden=false;$('screen').hidden=true;const review=await fetch('/api/production/status').then(r=>r.json()).catch(()=>({}));say((review.reviewWarning?review.reviewWarning+' ':'')+'Blender 3D MP4 ready: '+(result.size/1048576).toFixed(2)+' MB.');}finally{clearInterval(poll);controls.forEach((c,i)=>c.disabled=old[i]);}}
 async function storybookRequest(action,id,payload=new Blob([]),fps=null){const response=await fetch('/api/storybook/'+action+(id?'?id='+encodeURIComponent(id):fps?'?fps='+fps:''),{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:payload});if(!response.ok)throw Error((await response.json()).error||'Frame renderer error');return response;}
 async function renderStorybook(visualOnly=false){
+ $('lioVoicePreview').pause();
  episodeStarted=performance.now();$('loadingTitle').textContent=visualOnly?'Quick visual test':story.movie?'Rendering full 10-chapter movie':'Rendering illustrated movie';$('loadingEpisode').textContent=story.title;
  finishedVideo=null;rawVideo=null;stop();clearRaeaPreview();const vector=$('quality').value==='vector720';if(!vector){say('Loading original movie artwork…');await loadStorybook();artReady=true;} $('cancelRender').hidden=false;$('cancelRender').disabled=false;
  if(!visualOnly)await prepareVoices();
@@ -111,7 +129,7 @@ async function renderStorybook(visualOnly=false){
  const originalTime=time,originalWidth=canvas.width,originalHeight=canvas.height;
  let session=null;try{
   const frames=story.targetSeconds===300?300*fps:Math.ceil(total(story)*fps-1e-7);if(frames>1200*fps)throw Error('Maximum 20 minutes');
-  say('Mixing dialogue, music and sound effects…');const wav=await exportAudio(frames/fps);
+  say('Mixing dialogue and sound effects (no music)…');const wav=await exportAudio(frames/fps,visualOnly);
   session=(await (await storybookRequest('begin',null,wav,fps)).json()).id;
   exportingFrames=true;transitionCache=null;canvas.width=width;canvas.height=height;
   let batch=[],bytes=0;const frameStarted=performance.now();
@@ -141,7 +159,7 @@ $('downloadFinished').onclick=()=>{if(finishedVideo)download(finishedVideo,story
 $('save').onclick=()=>download(new Blob([JSON.stringify(story,null,2)],{type:'application/json'}),'nexus-project.json');$('open').onchange=async()=>{try{if(busy)return;story=normalize(JSON.parse(await $('open').files[0].text()));$('language').value=story.language;refresh();say('Project loaded.');}catch(e){say(e.message);}};
 fetch('/api/status').then(r=>r.json()).then(s=>{$('status').textContent=(s.models.length?'● Ollama online':'○ Ollama offline')+' · '+(s.voice?'Nexus AI voices ready':'Start Nexus Voice Studio')+' · No CUDA';if(s.models.length){$('model').replaceChildren(...s.models.map(n=>new Option(n,n)));if(s.models.includes('qwen3:8b'))$('model').value='qwen3:8b';}}).catch(()=>{$('status').textContent='Local server unavailable';});
 refresh();
-$('captions').onchange=()=>draw();
+$('captions').onchange=()=>draw();$('frameRate').onchange=()=>updateQualityBadge();
 $('saveFrame').onclick=()=>{draw();canvas.toBlob(b=>{if(b)download(b,'nexus-cartoon-quality.png');},'image/png');};
 
 let cinemaApproved=false,cinemaBusy=false;

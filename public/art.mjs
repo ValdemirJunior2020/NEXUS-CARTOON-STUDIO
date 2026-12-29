@@ -67,7 +67,13 @@ export function actor(c,x,y,name,t,action,level,speaking,clap=0){const r=name===
 oval(c,x+dx,y+153,86-bounce*.6,12,'#294b4938');c.save();c.translate(x+dx,y-bounce+Math.sin(t*2.3)*2);c.rotate(Math.sin(t*1.4)*.026+walk*.035);c.scale(1+.012*Math.sin(t*2.4),1-.012*Math.sin(t*2.4));
 if(r){ink(c,'M 50 63 Q 69 38 80 55 Q 105 50 101 76 Q 114 93 87 99 Q 63 109 50 85 Z',p.cream,p.edge,2.5);}else{c.beginPath();c.moveTo(49,70);c.bezierCurveTo(126,110,137,40,112,25+Math.sin(t*2)*12);c.lineWidth=12;c.strokeStyle=p.edge;c.lineCap='round';c.stroke();c.lineWidth=7;c.strokeStyle=p.fur;c.stroke();c.save();c.translate(112,25+Math.sin(t*2)*12);ink(c,'M -10 13 Q -27 -9 -8 -29 Q 17 -21 14 -4 Q 22 12 0 16 Z','#b85f36',p.edge,2);c.restore();}
 stamp(c,name,'leg',-28,95-Math.max(0,walk)*10,walk*.42);stamp(c,name,'leg',28,95-Math.max(0,-walk)*10,-walk*.42);stamp(c,name,'body',0,44);
-if(action==='clap'){for(const side of [-1,1]){const handX=side*(43-32*clap),handY=32-9*clap;c.beginPath();c.moveTo(side*48,6);c.quadraticCurveTo(side*66,37,handX,handY);c.lineCap='round';c.lineWidth=29;c.strokeStyle=p.edge;c.stroke();c.lineWidth=23;c.strokeStyle=p.fur;c.stroke();oval(c,handX,handY,12,16,p.cream);}}else{stamp(c,name,'arm',-47,5,.58+walk*.25);stamp(c,name,'arm',47,5,action==='wave'?-2.25+Math.sin(t*5)*.38:-.58-walk*.25);}
+if(action==='clap'){for(const side of [-1,1]){const handX=side*(43-32*clap),handY=32-9*clap;c.beginPath();c.moveTo(side*48,6);c.quadraticCurveTo(side*66,37,handX,handY);c.lineCap='round';c.lineWidth=29;c.strokeStyle=p.edge;c.stroke();c.lineWidth=23;c.strokeStyle=p.fur;c.stroke();oval(c,handX,handY,12,16,p.cream);}}else{
+ // Give a speaking character small rhythmic hand gestures, while the listener stays calm.
+ const talk=speaking?Math.min(1,Math.max(0,Number(level)||0)*1.5):0;
+ const gesture=talk*(.35+.25*Math.sin(t*4));
+ stamp(c,name,'arm',-47,5,.58+walk*.25+gesture);
+ stamp(c,name,'arm',47,5,action==='wave'?-2.25+Math.sin(t*5)*.38:-.58-walk*.25-gesture);
+ }
 c.save();c.translate(0,-68);c.rotate(Math.sin(t*1.8)*.035+(speaking?Math.sin(t*3.1)*.024:0));
 if(r){stamp(c,name,'ear',-36,-65,-.23+Math.sin(t*2)*.08);stamp(c,name,'ear',36,-65,.23-Math.sin(t*2)*.08);}
 stamp(c,name,'head',0,0);
