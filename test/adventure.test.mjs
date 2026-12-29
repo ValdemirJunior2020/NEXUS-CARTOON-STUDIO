@@ -12,11 +12,11 @@ test('new bilingual rainbow episode uses 10 distinct new environments and has 9 
  for(const language of ['pt','en']){
   const ep=assembleEpisode(rainbowDraft(language),{language,seed:123});
   const restored=normalize(JSON.parse(JSON.stringify(ep)));
-  assert.equal(restored.scenes.length,40);assert.equal(total(restored),300);
+  assert.equal(restored.scenes.length,80);assert.equal(total(restored),300);
   assert.equal(new Set(restored.scenes.map(s=>s.world)).size,10);
   assert.ok(restored.scenes.every(s=>adventureWorlds.includes(s.world)&&Number.isInteger(s.scenerySeed)));
   assert.equal(restored.scenes.filter((s,i)=>chapterChanged(restored.scenes[i-1],s,restored.world)).length,9);
-  assert.equal(fitFiveMinutes(restored.scenes,restored.scenes.map(()=>3)).reduce((a,b)=>a+b,0),300);
+  assert.equal(Math.round(fitFiveMinutes(restored.scenes,restored.scenes.map(()=>3)).reduce((a,b)=>a+b,0)*24),7200);
   assert.equal(isRepeated(ep,[fiveMinuteMovie(language)]),false);
   assert.equal(isRepeated(ep,[ep]),true);
  }
@@ -41,4 +41,52 @@ test('first preview is offline, next calls local model, archive survives reread 
   await assert.rejects(newEpisode({language:'pt',theme:'piquenique'},{dir,fetcher}),/Nenhuma história antiga/);
   assert.equal((await readHistory(dir)).length,2);
  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+import {sceneDirection,leadFor,audiencePause} from '../public/cues.mjs';
+import {fitAdventure} from '../public/five-minute.mjs';
+import {upgradeRainbow} from '../episode-director.mjs';
+import {paintEffects} from '../public/effects.mjs';
+
+test('synchronized directions match spoken heart flower, exact fish and carrot counts, and both arms',()=>{
+ const d=line=>sceneDirection({line,action:'idle',effect:'stars',scenerySeed:42});
+ assert.deepEqual([d('Uma flor vermelha em forma de coração!').effect,d('Uma flor vermelha em forma de coração!').propColor,d('Uma flor vermelha em forma de coração!').count],['heart-flower','red',1]);
+ for(const text of ['Olha um peixinho!','Tem um peixinho nadando.','Look, one little fish!'])assert.deepEqual([d(text).effect,d(text).count],['fish',1]);
+ assert.equal(d('Look at two blue fish!').count,2);
+ assert.equal(d('Olha três cenouras laranjas!').count,3);
+ assert.equal(d('Abra os braços!').action,'open-arms');
+ assert.equal(d('Abram os braços comigo!').both,true);
+ assert.equal(d('Open your arms like a flower blooming!').action,'open-arms');
+ const ep=assembleEpisode(rainbowDraft('pt'),{seed:42});
+ assert.ok(ep.scenes.some(s=>s.effect==='heart-flower'&&s.propColor==='red'));
+ assert.ok(ep.scenes.filter(s=>s.effect==='fish').every(s=>s.count===1));
+ assert.ok(ep.scenes.some(s=>s.action==='open-arms'));
+});
+test('effect renderer draws exactly the requested number of fish bodies',()=>{
+ for(const n of [1,2,3]){
+  let fish=0;
+  const ctx=new Proxy({ellipse(x,y,rx,ry){if(rx===39&&ry===24)fish++;}},{get(o,k){return k in o?o[k]:()=>{};}});
+  paintEffects(ctx,{effect:'fish',count:n,world:'blue-lagoon'},1);
+  assert.equal(fish,n);
+ }
+});
+test('pacing leaves normal dialogue gaps below 0.35 seconds and never clips voices',()=>{
+ const ep=assembleEpisode(rainbowDraft('pt'),{seed:42});
+ const speech=ep.scenes.map(s=>s.line.split(/\s+/).length/2.25+.25);
+ const durations=fitAdventure(ep.scenes,speech);
+ assert.equal(Math.round(durations.reduce((a,b)=>a+b,0)*24),7200);
+ ep.scenes.forEach((s,i)=>{
+  const tail=durations[i]-leadFor(s)-speech[i];
+  assert.ok(tail>=0);
+  if(ep.scenes[i+1]?.chapter===s.chapter&&!audiencePause(s)&&s.action!=='clap')assert.ok(tail<.35,tail);
+ });
+ // Very short takes deliberately produce a shorter film instead of spreading dead air.
+ assert.ok(fitAdventure(ep.scenes,ep.scenes.map(()=>.5)).reduce((a,b)=>a+b,0)<300);
+ assert.ok(fitAdventure(ep.scenes,ep.scenes.map(()=>5)).every((v,i)=>v>=5+leadFor(ep.scenes[i])));
+});
+test('old archived rainbow is upgraded to 80 lines without changing the original record',()=>{
+ const e=assembleEpisode(rainbowDraft(),{seed:23});const old={...e,scenes:e.scenes.filter((_,i)=>i%2===0)};
+ const improved=upgradeRainbow(old);
+ assert.equal(old.scenes.length,40);assert.equal(improved.scenes.length,80);assert.equal(improved.episodeId,old.episodeId);
+ assert.equal(improved.createdAt,old.createdAt);
 });

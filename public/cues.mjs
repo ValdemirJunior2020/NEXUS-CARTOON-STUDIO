@@ -1,17 +1,17 @@
 import {PAGE_SECONDS} from './page-turn.mjs';
 export const LEAD=.08;
 export const leadFor=s=>s?.transition?PAGE_SECONDS+LEAD:LEAD;
-export function actionFor(s){return /palminhas|bater (?:as )?mãos|bata (?:as )?palmas|clap/i.test(s.line)?'clap':s.action;}
-export function cues(s){const d=s.seconds, result=[];const add=(type,at)=>{if(s.transition&&type!=='whoosh')at=Math.max(at,PAGE_SECONDS+.12);if(at>=0&&at+.15<=d)result.push({type,at});};
-if(actionFor(s)==='clap'){const start=Math.max(.45,d-2.12);for(let j=0;j<3;j++)add('clap',start+j*.62);}
-if(s.effect==='bubbles'||s.effect==='balloons'){const start=Math.max(.4,d-1.5);for(let j=0;j<(/^[123]$/.test(s.label)?Number(s.label):3);j++)add('pop',start+j*.4);}
+export function actionFor(s){if(Number.isInteger(s.scenerySeed))return sceneDirection(s).action;return /palminhas|bater (?:as )?mãos|bata (?:as )?palmas|clap/i.test(s.line)?'clap':s.action;}
+export function cues(s){if(Number.isInteger(s.scenerySeed))s=sceneDirection(s);const d=s.seconds, result=[];const add=(type,at)=>{if(s.transition&&type!=='whoosh')at=Math.max(at,PAGE_SECONDS+.12);if(at>=0&&at+.15<=d)result.push({type,at});};
+if(actionFor(s)==='clap'){const start=Number.isInteger(s.scenerySeed)?leadFor(s)+.35:Math.max(.45,d-2.12);for(let j=0;j<3;j++)add('clap',start+j*.62);}
+if(s.effect==='bubbles'||s.effect==='balloons'){const start=Math.max(.4,d-1.5);for(let j=0;j<(s.count||(/^[123]$/.test(s.label)?Number(s.label):3));j++)add('pop',start+j*.4);}
 if(s.transition)add('whoosh',.08);
-if(s.effect==='fish')for(let t=.8;t<d-.2;t+=2.8)add('splash',t);
+if(s.effect==='fish')add('splash',leadFor(s)+.35);
 if(s.effect==='birds')add('tweet',.55);
-if(s.effect==='duck')for(let j=0;j<(/^[123]$/.test(s.label)?Number(s.label):3);j++)add('quack',.65+j*.48);
+if(s.effect==='duck')for(let j=0;j<(s.count||(/^[123]$/.test(s.label)?Number(s.label):3));j++)add('quack',.65+j*.48);
 if(s.effect==='frog')for(let j=0;j<3;j++)add('boing',.65+j*1.57);
 if(s.effect==='stars'||s.effect==='rainbow')add('chime',.5);
-if(actionFor(s)==='jump'&&s.effect!=='frog')for(let t=.63;t<d-.2;t+=Math.PI/2.5)add('boing',t);
+if(actionFor(s)==='jump'&&s.effect!=='frog')for(let t=leadFor(s)+.55;t<Math.min(d-.2,leadFor(s)+2.5);t+=Math.PI/2.5)add('boing',t);
 return result.sort((a,b)=>a.at-b.at);}
 export function clapAmount(s,t){let v=0;for(const q of cues(s))if(q.type==='clap'){const delta=Math.abs(t-q.at);v=Math.max(v,Math.max(0,1-Math.max(0,delta-.055)/.22));}return v;}
 export function clapActive(s,t){const beats=cues(s).filter(q=>q.type==='clap');return beats.length>0&&t>=beats[0].at-.3&&t<=beats.at(-1).at+.3;}
@@ -38,3 +38,45 @@ export async function mixSceneAudio(story,buffers,seconds,{createContext=(channe
  if(requireAudible&&peak<.005)throw Error('Audio mix is silent; export stopped.');
  return {samples,rate};
 }
+
+// Scene direction is evaluated from the CURRENT line, including manual edits.
+// A spoken object/gesture takes precedence over chapter-level decoration.
+export function sceneDirection(s){
+ const line=String(s.line||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ let effect=s.effect||'',action=s.action||'idle',count=s.count||1,color=s.propColor||'',both=false;
+ const match=(r)=>r.test(line);
+ if(match(/abr[aeim]+ (?:os |seus )?bracos|bracos abertos|open (?:your|our) arms|spread (?:your|our) arms/)){action='open-arms';both=true;}
+ else if(match(/mexa os dedinhos|wiggle your fingers/)){action='wiggle';both=true;}
+ else if(match(/sopre|soprar|blow (?:very |gently|a )/)){action='blow';both=true;}
+ else if(match(/bater (?:as )?palminhas|bata (?:as )?palmas|clap/)){action='clap';both=true;}
+ else if(match(/acenar|acene|wave|tchauzinho|de um tchau/)){action='wave';both=match(/vamos|let us|with me|juntos/);}
+ if(match(/flor[^.!?]{0,45}coracao|flower[^.!?]{0,45}heart|heart.shaped flower/)){effect='heart-flower';count=1;color='red';}
+ else if(match(/peix(?:inho|e)|\bfish\b/)){effect='fish';}
+ else if(match(/patinho|duck/)){effect='duck';}
+ else if(match(/cenoura|carrot/)){effect='carrot';}
+ else if(match(/girassol|girassois|sunflower/)){effect='sunflower';}
+ else if(match(/flor(?:es)?\b|flower/)){effect='flowers';}
+ else if(match(/pedra|crystal|shining stone/)){effect='crystal';}
+ else if(match(/nuvem|cloud/)){effect='cloud';}
+ else if(match(/arco.iris|rainbow/)&&!match(/sumiu|gone|missing|desapareceu/)){effect='rainbow';}
+ else if(match(/arco.iris|rainbow/)&&match(/sumiu|gone|missing|desapareceu/)){effect='';}
+ else if(match(/gotinha|raindrop|water drop/)){effect='water';}
+ else if(match(/folh(?:a|inha)|leaves|leaf/)){effect='leaves';}
+ else if(match(/\bsol\b|\bsun\b/)){effect='sun';}
+ // Match the number adjacent to the object, never a number of colors or a chapter number.
+ const object='(?:peixinho[s]?|peixe[s]?|fish|cenoura[s]?|carrot[s]?|flor(?:es)?|flower[s]?|girassol|girassois|sunflower[s]?|patinho[s]?|duck[s]?)';
+ const words={um:1,uma:1,one:1,dois:2,duas:2,two:2,tres:3,three:3,quatro:4,four:4,cinco:5,five:5};
+ const quantity=line.match(new RegExp('\\b(um|uma|one|dois|duas|two|tres|three|quatro|four|cinco|five|[1-5])\\s+(?:pequen[oa]s?\\s+|little\\s+|(?:red|blue|orange|yellow|green|purple|violet|vermelh[oa]s?|azul|laranjas?|amarel[oa]s?|verdes?|rox[oa]s?)\\s+)?'+object+'\\b'));
+ if(quantity)count=words[quantity[1]]||Number(quantity[1]);
+ else if(['fish','carrot','flowers','sunflower','duck'].includes(effect)&&match(/peixes|peixinhos|cenouras|carrots|flores|flowers|girassois|sunflowers|patinhos|ducks/)&&!s.count)count=3;
+ if(effect==='heart-flower'){count=1;color='red';}
+ else if(effect==='fish'){const m=line.match(/(?:peixinho[s]?|peixe[s]?)\s+(azul|vermelh[oa]|amarel[oa]|laranja|verde|roxo)|\b(blue|red|yellow|orange|green|purple)\s+fish/);const colors={azul:'blue',vermelho:'red',vermelha:'red',amarelo:'yellow',amarela:'yellow',laranja:'orange',verde:'green',roxo:'violet',purple:'violet'};if(m)color=colors[m[1]||m[2]]||m[2]||color;else color='orange';}
+ else if(match(/vermelh|\bred\b/))color='red';
+ else if(match(/violet|rox[oa]|purple/))color='violet';
+ else if(match(/amarel|yellow/))color='yellow';
+ else if(match(/azul|blue|anil|indigo/))color='blue';
+ else if(match(/laranja|orange/))color='orange';
+ else if(match(/verde|green/))color='green';
+ return {...s,effect,action,count:Math.max(1,Math.min(5,Number(count)||1)),propColor:color,both:both||['open-arms','wiggle','blow','clap'].includes(action)};
+}
+export const audiencePause=s=>/vou esperar|wait for you|can you find|voce consegue|você consegue|comigo\?|with me\?|qual (?:e|é|foi)|which color|vamos contar|shall we count|abra os bracos|abra os braços|open your arms/i.test(s.line);

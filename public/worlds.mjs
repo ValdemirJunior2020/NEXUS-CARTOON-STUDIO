@@ -68,13 +68,12 @@ export function paintAdventure(c,w,seed=1){
  if(['blue-lagoon','seaside','desert-oasis','waterfall'].includes(w)){
   oval(g,640,445,400,70,'#43b8d9');oval(g,640,438,360,47,'#91e7ed');
   for(let i=0;i<12;i++)oval(g,335+r()*610,415+r()*45,16+r()*28,2,'#e7ffff');
-  if(w==='blue-lagoon'){for(const x of [560,680,760]){oval(g,x,435,19,10,'#f9a454');path(g,'M'+(x-14)+' 435 L'+(x-35)+' 421 L'+(x-35)+' 449 Z','#ea8c4d');oval(g,x+10,432,3,3,'#374f67');}}
   if(w==='waterfall'){path(g,'M580 155 Q655 120 700 155 L730 430 Q650 470 550 430 Z','#e2faff');path(g,'M615 160 L665 160 L690 420 L600 430 Z','#78d8ee');}
   for(const x of [100,1150]){line(g,x,480,x+25,285,'#a77d4a',20);for(let j=0;j<6;j++){const a=j*Math.PI/3;g.save();g.translate(x+25,285);g.rotate(a);oval(g,48,0,62,19,'#4ab87a');g.restore();}}
  }else if(w==='bamboo-grove'){
   for(let i=0;i<12;i++){const x=i<6?20+i*47:1000+(i-6)*47,y=90+r()*90;line(g,x,480,x+14,y,'#4ca45d',21);for(let j=0;j<5;j++){line(g,x+3,450-j*65,x+20,450-j*65,'#b4df79',4);oval(g,x+(j%2?31:-20),420-j*65,28,9,'#75c76a');}}
  }else if(w==='carrot-farm'){
-  for(let j=0;j<6;j++){const x=j<3?65+j*95:1025+(j-3)*95;oval(g,x,565+r()*65,51,18,'#b17b47');path(g,'M'+(x-22)+' 543 Q'+x+' 530 '+(x+22)+' 543 L'+x+' 597 Z','#f48a35');for(let q=-1;q<=1;q++)line(g,x,543,x+q*20,510,'#4b9f54',8);}
+  for(let j=0;j<6;j++){const x=j<3?65+j*95:1025+(j-3)*95;oval(g,x,565+r()*65,51,18,'#b17b47');}
   for(let j=0;j<10;j++)rect(g,35+j*125,438,25,70,6,'#e8c995');
  }else if(w==='cloud-bridge'){
   for(let j=0;j<12;j++)oval(g,j*120,477+(j%2)*20,115,62,'#fff9f5');

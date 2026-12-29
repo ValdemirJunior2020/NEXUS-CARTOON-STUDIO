@@ -67,7 +67,14 @@ export function actor(c,x,y,name,t,action,level,speaking,clap=0){const r=name===
 oval(c,x+dx,y+153,86-bounce*.6,12,'#294b4938');c.save();c.translate(x+dx,y-bounce+Math.sin(t*2.3)*2);c.rotate(Math.sin(t*1.4)*.026+walk*.035);c.scale(1+.012*Math.sin(t*2.4),1-.012*Math.sin(t*2.4));
 if(r){ink(c,'M 50 63 Q 69 38 80 55 Q 105 50 101 76 Q 114 93 87 99 Q 63 109 50 85 Z',p.cream,p.edge,2.5);}else{c.beginPath();c.moveTo(49,70);c.bezierCurveTo(126,110,137,40,112,25+Math.sin(t*2)*12);c.lineWidth=12;c.strokeStyle=p.edge;c.lineCap='round';c.stroke();c.lineWidth=7;c.strokeStyle=p.fur;c.stroke();c.save();c.translate(112,25+Math.sin(t*2)*12);ink(c,'M -10 13 Q -27 -9 -8 -29 Q 17 -21 14 -4 Q 22 12 0 16 Z','#b85f36',p.edge,2);c.restore();}
 stamp(c,name,'leg',-28,95-Math.max(0,walk)*10,walk*.42);stamp(c,name,'leg',28,95-Math.max(0,-walk)*10,-walk*.42);stamp(c,name,'body',0,44);
-if(action==='clap'){for(const side of [-1,1]){const handX=side*(43-32*clap),handY=32-9*clap;c.beginPath();c.moveTo(side*48,6);c.quadraticCurveTo(side*66,37,handX,handY);c.lineCap='round';c.lineWidth=29;c.strokeStyle=p.edge;c.stroke();c.lineWidth=23;c.strokeStyle=p.fur;c.stroke();oval(c,handX,handY,12,16,p.cream);}}else{
+if(['open-arms','wiggle','blow'].includes(action)){
+ for(const side of [-1,1]){
+  const spread=action==='open-arms'?Math.min(1,.3+t*2.6):action==='wiggle'?.85:.18;
+  const hx=side*(49+75*spread),hy=action==='blow'?8:5+12*Math.sin(t*(action==='wiggle'?7:2));
+  c.beginPath();c.moveTo(side*48,6);c.quadraticCurveTo(side*(70+12*spread),12,hx,hy);c.lineCap='round';c.lineWidth=29;c.strokeStyle=p.edge;c.stroke();c.lineWidth=23;c.strokeStyle=p.fur;c.stroke();oval(c,hx,hy,13,16,p.cream);
+ }
+ if(action==='blow'){for(let j=0;j<3;j++){const q=(t*1.3+j*.25)%1;c.globalAlpha=(1-q)*.55;oval(c,-5+q*45,25-j*10,8+q*8,3,'#d8fbff');}c.globalAlpha=1;}
+ }else if(action==='clap'){for(const side of [-1,1]){const handX=side*(43-32*clap),handY=32-9*clap;c.beginPath();c.moveTo(side*48,6);c.quadraticCurveTo(side*66,37,handX,handY);c.lineCap='round';c.lineWidth=29;c.strokeStyle=p.edge;c.stroke();c.lineWidth=23;c.strokeStyle=p.fur;c.stroke();oval(c,handX,handY,12,16,p.cream);}}else{
  // Give a speaking character small rhythmic hand gestures, while the listener stays calm.
  const talk=speaking?Math.min(1,Math.max(0,Number(level)||0)*1.5):0;
  const gesture=talk*(.35+.25*Math.sin(t*4));

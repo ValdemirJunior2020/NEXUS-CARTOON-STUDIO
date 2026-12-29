@@ -103,3 +103,10 @@ If the browser reports a dynamic module fetch failure, close only the Cartoon St
 - **Gerar MP4 da aventura** renders the current preview at 720p/24 fps, or creates a new episode when no new preview is active. Use the history to intentionally reopen an earlier episode. Archives are stored as JSON under `exports/episode-history/` on your PC; earlier videos and the existing curated library are unchanged.
 - 18 new procedural 2D environment types, with persistent scene seeds and 10 distinct locations per episode. These are generated illustrations, not downloaded images or an external image-generation service. Original cast and page turns remain unchanged. The voices and no-background-music mix remain unchanged.
 - If Ollama is unavailable after the first adventure, start Ollama or select an installed text model and retry. No automatic fallback to the old film. Keep the episode archive when backing up or reinstalling the studio.
+
+
+### Sincronização por fala (v5)
+- A aventura do arco-íris agora tem 80 falas curtas, com 10 capítulos. A versão antiga no histórico é atualizada ao abrir, sem apagar o JSON original ou MP4 existente.
+- Objetos, quantidades e gestos são dirigidos por cada fala. Flor-coração vermelha, peixes e cenouras contáveis, braços abertos, gestos e efeitos específicos. Novos episódios do Ollama usam o vocabulário visual; revise a prévia porque um modelo pode escrever detalhes que o renderizador não conhece.
+- As trocas normais de diálogo têm cerca de 0,2–0,35 s de pausa após a fala; tempo extra é reservado a participação infantil e finais de capítulo. A meta é 300 s, mas a duração real pode variar com o TTS para preservar a fala inteira e não inserir longos silêncios.
+- Use **Testar sincronização (3 falas)** para produzir um MP4 curto com as vozes reais e conferir os três exemplos. Depois abra a aventura no histórico para o MP4 completo. A produção sincronizada usa o renderizador vetorial 720p/24 FPS.

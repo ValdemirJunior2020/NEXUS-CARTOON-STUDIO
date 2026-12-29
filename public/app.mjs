@@ -6,7 +6,7 @@ import {demo,demoPt,colorsEpisode,normalize,total,at} from './story.mjs';
 import {episodes} from './library.mjs';
 import {paintEffects} from './effects.mjs';
 import {background,actor,foreground} from './art.mjs';
-import {leadFor,actionFor,cues,clapAmount,durationFor,trimSpeech,sound,mixSceneAudio} from './cues.mjs';
+import {sceneDirection,leadFor,actionFor,cues,clapAmount,durationFor,trimSpeech,sound,mixSceneAudio} from './cues.mjs';
 const $=id=>document.getElementById(id), canvas=$('screen'),ctx=canvas.getContext('2d');
 let story=structuredClone(colorsEpisode), time=0, playing=false, busy=false, last=0, audio=null, buffers=[], source=null, recorder=null, chunks=[], destination=null, currentScene=-1;
 let finishedVideo=null, rawVideo=null, packetQuality='sd';let batchPrefix='',batchStop=false;
@@ -21,17 +21,18 @@ function line(x,y,x2,y2,c,w){ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);c
 let fxNodes=[];
 let artReady=false,exportingFrames=false,transitionCache=null;
 function paintScene(ctx,s,i,local){
- if(artReady&&$('quality').value.startsWith('storybook')){
+ const newAdventure=Number.isInteger(s.scenerySeed);if(newAdventure)s=sceneDirection(s);
+ if(!newAdventure&&artReady&&$('quality').value.startsWith('storybook')){
   paintStorybook(ctx,s,i,local,story.world,mouthLevel);
   if($('captions').checked)paintCaptions(ctx,s.line);
   return;
  }
-const action=actionFor(s),clap=clapAmount(s,local);if(!paintAdventure(ctx,s.world||story.world,s.scenerySeed)&&!paintWorld(ctx,s.world||story.world))background(ctx,s.setting,story.title===colorsEpisode.title||s.setting!=='forest');worldMotion(ctx,s.world||story.world,local);
+const speakingTime=newAdventure?Math.max(0,local-leadFor(s)):local,action=newAdventure&&local<leadFor(s)?'idle':actionFor(s),clap=clapAmount(s,local);if(!paintAdventure(ctx,s.world||story.world,s.scenerySeed)&&!paintWorld(ctx,s.world||story.world))background(ctx,s.setting,story.title===colorsEpisode.title||s.setting!=='forest');worldMotion(ctx,s.world||story.world,local);
 ctx.save();const zoom=1+.035*(.5-.5*Math.cos(Math.min(1,local/Math.max(1,s.seconds))*Math.PI));ctx.translate(640,365);ctx.scale(zoom,zoom);ctx.translate(-640,-365);
-paintEffects(ctx,s,local);
-actor(ctx,405,435,'Lio',local,action==='clap'?'clap':s.speaker==='Lio'?action:'idle',s.speaker==='Lio'?mouthLevel(i,local):0,s.speaker==='Lio',clap);
-actor(ctx,875,435,'Pip',local,action==='clap'?'clap':s.speaker==='Pip'?action:'idle',s.speaker==='Pip'?mouthLevel(i,local):0,s.speaker==='Pip',clap);if(!indoor(s.world||story.world))foreground(ctx,s.setting,local);ctx.restore();
-const fade=Math.min(1,local/.28);if(i>0&&!s.transition&&fade<1){ctx.fillStyle='rgba(255,244,220,'+((1-fade)*.20)+')';ctx.fillRect(0,0,1280,615);}
+if(!newAdventure||local>=leadFor(s))paintEffects(ctx,s,local);
+actor(ctx,405,435,'Lio',speakingTime,s.both||action==='clap'?action:s.speaker==='Lio'?action:'idle',s.speaker==='Lio'?mouthLevel(i,local):0,s.speaker==='Lio',clap);
+actor(ctx,875,435,'Pip',speakingTime,s.both||action==='clap'?action:s.speaker==='Pip'?action:'idle',s.speaker==='Pip'?mouthLevel(i,local):0,s.speaker==='Pip',clap);if(!indoor(s.world||story.world))foreground(ctx,s.setting,local);ctx.restore();
+const fade=Math.min(1,local/.28);if(!newAdventure&&i>0&&!s.transition&&fade<1){ctx.fillStyle='rgba(255,244,220,'+((1-fade)*.20)+')';ctx.fillRect(0,0,1280,615);}
 // Clean picture-first presentation; optional captions, no debug watermark.
 if($('captions').checked){ctx.font='bold 25px system-ui';ctx.textAlign='center';let words=s.line.split(/\s+/),lines=[''];for(const w of words){let n=lines.length-1;if(ctx.measureText(lines[n]+' '+w).width>1070&&lines[n])lines.push(w);else lines[n]+=(lines[n]?' ':'')+w;}const shown=lines.slice(0,2),top=680-shown.length*30;ctx.fillStyle='#243348b8';ctx.beginPath();ctx.roundRect(70,top-15,1140,shown.length*30+26,18);ctx.fill();ctx.fillStyle='#fff';shown.forEach((v,j)=>ctx.fillText(v,640,top+12+j*30,1070));}
 }
@@ -64,7 +65,7 @@ function tick(now){if(!playing)return;time+=Math.min(.2,(now-last)/1000);last=no
 function stop(){playing=false;stopAudio();$('lioVoicePreview')?.pause();$('play').textContent='▶ Play';if(recorder&&recorder.state==='recording')recorder.stop();}
 async function play(){if(playing){stop();return;}if(time>=total(story))time=0;await initAudio();playing=true;last=performance.now();$('play').textContent='Ⅱ Pause';requestAnimationFrame(tick);}
 function download(blob,name){const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-function refresh(){transitionCache=null;stop();time=0;buffers=[];finishedVideo=null;rawVideo=null;$('downloadFinished').disabled=true;$('retryMp4').hidden=true;$('retryMp4').disabled=true;$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap','wash']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
+function refresh(){transitionCache=null;stop();time=0;buffers=[];finishedVideo=null;rawVideo=null;$('downloadFinished').disabled=true;$('retryMp4').hidden=true;$('retryMp4').disabled=true;$('title').textContent=story.title;$('seek').max=total(story);$('scenes').replaceChildren();story.scenes.forEach((s,i)=>{const card=document.createElement('div');card.className='scene';const h=document.createElement('strong');h.textContent='SCENE '+String(i+1).padStart(2,'0')+' · '+s.speaker;card.append(h);for(const [key,options] of [['setting',['forest','space','village','meadow','pond','garden']],['speaker',['Lio','Pip']],['action',['walk','jump','wave','idle','clap','wash','open-arms','wiggle','blow']]]){const select=document.createElement('select');for(const v of options)select.add(new Option(v,v));select.value=s[key];select.setAttribute('aria-label',key);select.onchange=()=>{s[key]=select.value;buffers=[];stop();draw();};card.append(select);}const text=document.createElement('textarea');text.value=s.line;text.maxLength=180;text.setAttribute('aria-label','Dialogue');text.onchange=()=>{s.line=text.value;if(Number.isInteger(s.scenerySeed)){s.effect='';s.count=undefined;s.propColor=undefined;Object.assign(s,sceneDirection(s));}buffers=[];stop();draw();};card.append(text);const dur=document.createElement('input');dur.type='number';dur.min=3;dur.max=20;dur.value=s.seconds;dur.setAttribute('aria-label','Seconds');dur.onchange=()=>{s.seconds=Math.max(3,Math.min(20,Number(dur.value)||6));dur.value=s.seconds;$('seek').max=total(story);time=Math.min(time,total(story));stop();draw();};card.append(dur);$('scenes').append(card);});draw();}
 async function task(fn){if(busy)return;busy=true;cancelRequested=false;startLoading();let failed=false;document.querySelectorAll('button').forEach(b=>b.disabled=true);try{await fn();}catch(e){failed=true;say(cancelRequested?'Production cancelled. Prepared voices retained for retry.':e.message);}finally{voiceAbort=null;$('cancelRender').hidden=true;finishLoading(failed);busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false);$('downloadFinished').disabled=!finishedVideo;$('stopBatch').hidden=true;$('retryMp4').hidden=!rawVideo;$('retryMp4').disabled=!rawVideo;$('download3d').disabled=$('video3d').hidden;}}
 async function post(path,data,signal){if(path==='/api/voice'&&!(await backendReady))throw Error('Restart only Nexus Cartoon Studio (START-STUDIO.bat). The currently running server is from an older version.');const r=await fetch(path,{signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(!r.ok)throw Error((await r.json()).error);return r;}
 $('generate').onclick=()=>task(async()=>{stop();say('Local AI director is writing…');story=normalize({...await (await post('/api/story',{idea:$('idea').value,model:$('model').value,language:$('language').value})).json(),language:$('language').value});refresh();say('Storyboard ready. Edit any scene.');});
@@ -80,8 +81,8 @@ async function prepareVoices(){
  if(buffers.length===story.scenes.length&&buffers.every(Boolean))return;
  stop();await initAudio();const prepared=[];const cache=voiceCache;const controls=[...document.querySelectorAll('input,select,textarea')],old=controls.map(c=>c.disabled);controls.forEach(c=>c.disabled=true);
  try{
- for(let i=0;i<story.scenes.length;i++){checkCancelled();say('Gerando voz '+(i+1)+' / '+story.scenes.length+'…');const scene=story.scenes[i],key=JSON.stringify(['expressive-v2',story.language,scene.speaker,scene.world,scene.action,scene.line]);let b=cache.get(key);if(!b){voiceAbort=new AbortController();const r=await post('/api/voice',{...scene,language:story.language},voiceAbort.signal);b=trimSpeech(audio,await audio.decodeAudioData(await r.arrayBuffer()));cache.set(key,b);if(cache.size>160)cache.delete(cache.keys().next().value);}const pcm=b.getChannelData(0);let peak=0;for(let j=0;j<pcm.length;j++)peak=Math.max(peak,Math.abs(pcm[j]));if(peak<.005)throw Error('Speech engine returned silent audio for scene '+(i+1)+'. Check the installed voice.');prepared.push(b);}
- checkCancelled();const durations=story.targetSeconds===300?fitFiveMinutes(story.scenes,prepared.map(b=>b.duration)):story.scenes.map((s,i)=>durationFor(s,prepared[i].duration));story.scenes.forEach((s,i)=>s.seconds=durations[i]);refresh();buffers=prepared;draw();say('Character voices ready. Playback and MP4 include dialogue.');
+ for(let i=0;i<story.scenes.length;i++){checkCancelled();say('Gerando voz '+(i+1)+' / '+story.scenes.length+'…');const scene=story.scenes[i],key=JSON.stringify(['expressive-v3',story.language,scene.speaker,scene.world,scene.action,scene.line]);let b=cache.get(key);if(!b){voiceAbort=new AbortController();const r=await post('/api/voice',{...scene,language:story.language},voiceAbort.signal);b=trimSpeech(audio,await audio.decodeAudioData(await r.arrayBuffer()));cache.set(key,b);if(cache.size>160)cache.delete(cache.keys().next().value);}const pcm=b.getChannelData(0);let peak=0;for(let j=0;j<pcm.length;j++)peak=Math.max(peak,Math.abs(pcm[j]));if(peak<.005)throw Error('Speech engine returned silent audio for scene '+(i+1)+'. Check the installed voice.');prepared.push(b);}
+ checkCancelled();const durations=story.targetSeconds===300?fitFiveMinutes(story.scenes,prepared.map(b=>b.duration)):story.scenes.map((s,i)=>durationFor(s,prepared[i].duration));story.scenes.forEach((s,i)=>s.seconds=durations[i]);refresh();buffers=prepared;draw();say('Vozes sincronizadas · duração real '+Math.round(total(story))+' segundos. Sem pausas artificiais.');
  }finally{controls.forEach((c,i)=>c.disabled=old[i]);}
 }
 $('voice').onclick=()=>task(prepareVoices);
@@ -127,7 +128,7 @@ async function renderStorybook(visualOnly=false){
  const fps=vector?24:Number($('frameRate').value);if(![24,30,60].includes(fps))throw Error('Unsupported frame rate');
  const originalTime=time,originalWidth=canvas.width,originalHeight=canvas.height;
  let session=null;try{
-  const frames=story.targetSeconds===300?300*fps:Math.ceil(total(story)*fps-1e-7);if(frames>1200*fps)throw Error('Maximum 20 minutes');
+  const frames=Math.ceil(total(story)*fps-1e-7);if(frames>1200*fps)throw Error('Maximum 20 minutes');
   say('Mixing dialogue and sound effects (no music)…');const wav=await exportAudio(frames/fps,visualOnly);
   session=(await (await storybookRequest('begin',null,wav,fps)).json()).id;
   exportingFrames=true;transitionCache=null;canvas.width=width;canvas.height=height;
@@ -145,13 +146,13 @@ async function renderStorybook(visualOnly=false){
   checkCancelled();$('cancelRender').hidden=true;say('Finishing MP4…');const response=await storybookRequest('finish',session);session=null;
   const mp4=await response.blob();if(mp4.type!=='video/mp4'||!mp4.size)throw Error('No MP4 returned');
   finishedVideo=mp4;renderedUrl=URL.createObjectURL(mp4);$('raeaVideo').src=renderedUrl;$('raeaVideo').hidden=false;canvas.hidden=true;
-  say('Movie ready · '+(mp4.size/1048576).toFixed(1)+' MB. Saved in exports/storybook.');
+  say('MP4 pronto · '+Math.round(total(story))+' segundos · '+(mp4.size/1048576).toFixed(1)+' MB. Salvo em exports/storybook.');
  }finally{
   if(session)await storybookRequest('cancel',session).catch(()=>{});
   exportingFrames=false;canvas.width=originalWidth;canvas.height=originalHeight;time=originalTime;controls.forEach((c,i)=>c.disabled=old[i]);draw();
  }
 }
-async function renderVideo(){return $('quality').value==='vector720'||$('quality').value.startsWith('storybook')?renderStorybook():renderBlender();}
+async function renderVideo(){if(story.scenes.some(s=>Number.isInteger(s.scenerySeed))){$('quality').value='vector720';return renderStorybook();}return $('quality').value==='vector720'||$('quality').value.startsWith('storybook')?renderStorybook():renderBlender();}
 $('export').onclick=()=>task(renderVideo);
 $('retryMp4').onclick=()=>task(renderVideo);
 $('downloadFinished').onclick=()=>{if(finishedVideo)download(finishedVideo,story.title.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9]+/g,'-').toLowerCase()+'.mp4');};
@@ -206,5 +207,15 @@ $('generateMovie').onclick=()=>task(async()=>{
 });
 $('previewMovie').onclick=()=>task(createAdventure);
 showAdventureHistory();
+
+$('testSync').onclick=()=>task(async()=>{
+ const language=$('language').value;
+ const ep=await (await post('/api/new-episode',{language,theme:language==='pt'?'O Mistério do Arco-Íris':'The Rainbow Mystery',model:$('model').value})).json();
+ const shots=[ep.scenes.find(s=>sceneDirection(s).effect==='heart-flower'),ep.scenes.find(s=>sceneDirection(s).effect==='fish'),ep.scenes.find(s=>sceneDirection(s).action==='open-arms')];
+ if(shots.some(s=>!s))throw Error('Faltam cenas de teste. Reinicie o Studio após atualizar.');
+ loadEpisode({...ep,episodeId:undefined,movie:false,targetSeconds:undefined,title:'Lio e Pip — Teste de sincronização',scenes:shots.map((s,i)=>({...s,transition:i?'stars':''}))});
+ $('quality').value='vector720';await showAdventureHistory();await renderStorybook();
+ say('Teste pronto. Confira a flor-coração, um peixinho e os braços abertos. Para o filme completo, abra O Mistério do Arco-Íris no histórico.');
+});
 
 $('goldSample').onclick=()=>task(async()=>{const sample=fiveMinuteMovie($('language').value);sample.title='Lio & Pip — 8-second page-turn test';sample.movie=false;delete sample.targetSeconds;sample.scenes=[{...sample.scenes[0],seconds:4},{...sample.scenes[20],seconds:4,transition:'stars'}];loadEpisode(sample);$('quality').value='vector720';draw();await renderStorybook(true);});

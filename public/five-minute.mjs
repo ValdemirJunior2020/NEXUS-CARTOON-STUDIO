@@ -1,4 +1,4 @@
-import {durationFor} from './cues.mjs';
+import {durationFor,leadFor,actionFor,audiencePause} from './cues.mjs';
 // One original bilingual lesson per world: four short lines, one repeating cast.
 const chapters=[
  ['garden','Colors','Cores','rainbow',[
@@ -62,6 +62,7 @@ export function fiveMinuteMovie(language='en'){
 // time between lessons as quiet response space, favoring shorter scenes.
 export function fitFiveMinutes(scenes,speechDurations,target=TARGET_SECONDS){
  if(scenes.length!==speechDurations.length||!scenes.length)throw Error('Invalid voice timeline');
+ if(scenes.every(s=>Number.isInteger(s.scenerySeed)))return fitAdventure(scenes,speechDurations,target);
  const fps=24,budget=Math.round(target*fps),frames=scenes.map((s,i)=>{
   const d=speechDurations[i];if(!Number.isFinite(d)||d<=0)throw Error('Invalid speech duration');
   return Math.ceil(durationFor(s,d)*fps-1e-7);
@@ -71,6 +72,32 @@ export function fitFiveMinutes(scenes,speechDurations,target=TARGET_SECONDS){
  for(let remaining=budget-minimum;remaining>0;remaining--){
   let shortest=0;for(let i=1;i<frames.length;i++)if(frames[i]<frames[shortest])shortest=i;
   frames[shortest]++;
+ }
+ return frames.map(n=>n/fps);
+}
+
+// Never stretch normal speaker-to-speaker gaps to force a five-minute runtime.
+// Only intentional participation and chapter-end activity absorb spare time.
+export function fitAdventure(scenes,speechDurations,target=300){
+ if(!scenes.length||scenes.length!==speechDurations.length)throw Error('Invalid voice timeline');
+ const fps=24,frames=[],caps=[];
+ for(let i=0;i<scenes.length;i++){
+  const s=scenes[i],d=speechDurations[i];if(!Number.isFinite(d)||d<=0)throw Error('Invalid speech duration');
+  const end=i===scenes.length-1||scenes[i+1].chapter!==s.chapter;
+  const interactive=audiencePause(s),clap=actionFor(s)==='clap';
+  const base=leadFor(s)+d+(interactive?.95:.20);
+  const min=Math.max(base,clap?leadFor(s)+2.0:0);
+  frames.push(Math.ceil(min*fps-1e-7));
+  caps.push(Math.ceil(Math.max(min,leadFor(s)+d+(end?4.0:interactive?2.7:.30))*fps));
+ }
+ let remaining=Math.round(target*fps)-frames.reduce((a,b)=>a+b,0);
+ // Spread extra time across actual audience activities and chapter endings, capped.
+ while(remaining>0){
+  let changed=false;
+  for(let i=0;i<frames.length&&remaining>0;i++){
+   if(frames[i]<caps[i]){frames[i]++;remaining--;changed=true;}
+  }
+  if(!changed)break;
  }
  return frames.map(n=>n/fps);
 }
