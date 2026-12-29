@@ -62,6 +62,9 @@ export function sceneDirection(s){
  else if(match(/arco.iris|rainbow/)&&match(/sumiu|gone|missing|desapareceu/)){effect='';}
  else if(match(/gotinha|raindrop|water drop/)){effect='water';}
  else if(match(/folh(?:a|inha)|leaves|leaf/)){effect='leaves';}
+ else if(match(/\bquadrado\b|\bsquare\b/)&&!match(/circulo|circle|triangulo|triangle/)){effect='square';}
+ else if(match(/\btriangulo\b|\btriangle\b/)&&!match(/circulo|circle|quadrado|square/)){effect='triangle';}
+ else if(match(/\bcirculo\b|\bcircle\b/)&&!match(/quadrado|square|triangulo|triangle/)){effect='circle';}
  else if(match(/\bsol\b|\bsun\b/)){effect='sun';}
  // Match the number adjacent to the object, never a number of colors or a chapter number.
  const object='(?:peixinho[s]?|peixe[s]?|fish|cenoura[s]?|carrot[s]?|flor(?:es)?|flower[s]?|girassol|girassois|sunflower[s]?|patinho[s]?|duck[s]?)';

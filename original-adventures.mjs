@@ -1,0 +1,100 @@
+// Original bilingual, preflight-validated scripts for automatic (no-theme)
+// production. These are separate stories, not variants of the rainbow film.
+const shapes=[
+ ['toy-town','O convite','The invitation',[
+ ['Pip','Lio, vamos à festa das formas?','Lio, shall we visit the shape party?','wave'],
+ ['Lio','Oba! Qual será a primeira forma?','Yay! What will the first shape be?','jump'],
+ ['Pip','Olhe, um quadrado amarelo!','Look, a yellow square!','idle','square'],
+ ['Lio','Tem quatro lados. Vamos contar?','It has four sides. Shall we count?','wave','square'],
+ ['Pip','Um, dois, três, quatro!','One, two, three, four!','idle','square'],
+ ['Lio','O quadrado é nossa primeira pista.','The square is our first clue.','idle','square'],
+ ['Pip','Você consegue encontrar algo quadrado?','Can you find something square?','wave','square'],
+ ['Lio','Muito bem! Vamos descobrir mais formas!','Well done! Let us discover more shapes!','walk']]],
+ ['rain-hill','A pista redonda','The round clue',[
+ ['Pip','Veja o sol entre as nuvens!','See the sun between the clouds!','wave','sun'],
+ ['Lio','O sol parece um círculo!','The sun looks like a circle!','idle','circle'],
+ ['Pip','Um círculo não tem pontinhas.','A circle has no corners.','idle','circle'],
+ ['Lio','Veja como o círculo é redondo!','See how round the circle is!','wave','circle'],
+ ['Pip','Redondinho assim, amiguinho!','Nice and round, little friend!','wave','circle'],
+ ['Lio','Nossa segunda pista é um círculo.','Our second clue is a circle.','idle','circle'],
+ ['Pip','Quantas formas já encontramos? Duas!','How many shapes did we find? Two!','idle'],
+ ['Lio','Vamos seguir pelo caminho!','Let us follow the path!','walk']]],
+ ['crystal-mountain','A forma pontuda','The pointy shape',[
+ ['Pip','Olhe a montanha lá na frente!','Look at the mountain ahead!','wave'],
+ ['Lio','Ela parece um triângulo.','It looks like a triangle.','idle','triangle'],
+ ['Pip','O triângulo tem três pontinhas!','A triangle has three corners!','idle','triangle'],
+ ['Lio','Uma, duas, três. Conte comigo!','One, two, three. Count with me!','wave','triangle'],
+ ['Pip','Você encontrou a terceira pista!','You found the third clue!','jump','triangle'],
+ ['Lio','Quadrado, círculo e triângulo.','Square, circle and triangle.','idle'],
+ ['Pip','Agora podemos brincar de procurar formas.','Now we can play at finding shapes.','wave'],
+ ['Lio','Venha conosco até a praia!','Come along with us to the beach!','walk']]],
+ ['seaside','O amigo nadador','The swimming friend',[
+ ['Pip','Veja a água azul da praia!','See the blue water at the beach!','wave'],
+ ['Lio','Olha, um peixinho laranja!','Look, one orange fish!','wave','fish'],
+ ['Pip','Ele tem uma cauda que parece um triângulo.','Its tail looks like a triangle.','idle','fish'],
+ ['Lio','O corpinho é redondinho.','Its little body is round.','idle','fish'],
+ ['Pip','Oi, peixinho! Vamos acenar?','Hello, fish! Shall we wave?','wave','fish'],
+ ['Lio','Ele continua nadando na água.','It keeps swimming in the water.','idle','fish'],
+ ['Pip','As formas estão por toda parte!','Shapes are everywhere!','jump'],
+ ['Lio','Até logo, pequeno nadador!','See you later, little swimmer!','wave']]],
+ ['sunflower-field','O círculo amarelo','The yellow circle',[
+ ['Pip','Um girassol amarelo! Que bonito!','One yellow sunflower! How pretty!','wave','sunflower'],
+ ['Lio','O meio da flor é um círculo.','The middle of the flower is a circle.','idle','sunflower'],
+ ['Pip','Vamos abrir os braços como a flor!','Let us open our arms like a flower!','open-arms','sunflower'],
+ ['Lio','Meus braços estão bem abertos!','My arms are wide open!','open-arms'],
+ ['Pip','Agora descanse os braços.','Now rest your arms.','idle'],
+ ['Lio','Que brincadeira gostosa!','What a lovely game!','jump'],
+ ['Pip','Obrigado, girassol, pela descoberta!','Thank you, sunflower, for the discovery!','wave','sunflower'],
+ ['Lio','A próxima pista está na horta.','The next clue is in the vegetable patch.','walk']]],
+ ['carrot-farm','Três cenouras','Three carrots',[
+ ['Pip','Encontrei três cenouras laranjas!','I found three orange carrots!','wave','carrot'],
+ ['Lio','Cada cenoura tem uma pontinha.','Each carrot has a little point.','idle','carrot'],
+ ['Pip','Parece um triângulo bem comprido!','It looks like a very long triangle!','idle','triangle'],
+ ['Lio','Vamos contar as três cenouras?','Shall we count three carrots?','wave','carrot'],
+ ['Pip','Uma cenoura.','One carrot.','wave','carrot',1],
+ ['Lio','Duas cenouras!','Two carrots!','wave','carrot',2],
+ ['Pip','Três cenouras! Conseguimos!','Three carrots! We did it!','jump','carrot',3],
+ ['Lio','Agora vamos cuidar da nossa horta.','Now let us take care of our patch.','walk']]],
+ ['waterfall','As bolhinhas','The bubbles',[
+ ['Pip','Escute a água caindo! Chuá!','Listen to the falling water! Splash!','idle'],
+ ['Lio','Sopre comigo, bem de leve!','Blow gently with me!','blow'],
+ ['Pip','Olha uma bolhinha redonda!','Look, one round bubble!','wave','bubbles',1],
+ ['Lio','Bolhas parecem pequenos círculos.','Bubbles look like little circles.','idle','bubbles',2],
+ ['Pip','Vamos estourar três bolhinhas?','Shall we pop three bubbles?','wave','bubbles',3],
+ ['Lio','Pop, pop, pop!','Pop, pop, pop!','jump','bubbles',3],
+ ['Pip','Que legal brincar de formas!','Playing with shapes is so much fun!','jump'],
+ ['Lio','Estamos quase chegando à festa.','We are almost at the party.','walk']]],
+ ['bamboo-grove','O jogo das folhas','The leaf game',[
+ ['Pip','Veja as folhas verdes no bambu.','See the green bamboo leaves.','wave','leaves'],
+ ['Lio','Algumas folhas têm uma pontinha.','Some leaves have a little point.','idle','leaves'],
+ ['Pip','Mexa os dedinhos como folhinhas.','Wiggle your fingers like little leaves.','wiggle','leaves'],
+ ['Lio','Meus dedinhos estão dançando!','My fingers are dancing!','wiggle'],
+ ['Pip','Vamos imitar o vento suave?','Shall we pretend to be a gentle breeze?','blow'],
+ ['Lio','Fuuu! As folhas balançam!','Whooo! The leaves sway!','blow','leaves'],
+ ['Pip','Que calminho e divertido!','So calm and fun!','idle'],
+ ['Lio','A festa das formas nos espera!','The shape party is waiting for us!','walk']]],
+ ['violet-meadow','Uma surpresa de carinho','A sweet surprise',[
+ ['Pip','Olha uma flor violeta!','Look, one violet flower!','wave','flowers'],
+ ['Lio','E uma flor vermelha em forma de coração!','And a red heart-shaped flower!','wave','heart-flower'],
+ ['Pip','Um coração nos lembra o carinho.','A heart reminds us of kindness.','idle','hearts',1],
+ ['Lio','Você tem um amigão especial?','Do you have a special friend?','idle'],
+ ['Pip','Eu estou muito feliz com você, Lio.','I am so happy with you, Lio.','idle'],
+ ['Lio','Abra os braços para um abraço no ar!','Open your arms for an air hug!','open-arms'],
+ ['Pip','Um abraço carinhoso para você!','A caring hug for you!','open-arms'],
+ ['Lio','Vamos levar nosso carinho à festa!','Let us bring our kindness to the party!','walk']]],
+ ['kite-park','A festa das formas','The shape party',[
+ ['Pip','Chegamos! Olha a nossa festa!','We arrived! Look at our party!','jump'],
+ ['Lio','Quem lembra a forma com quatro lados?','Who remembers the shape with four sides?','idle','square'],
+ ['Pip','O quadrado! Você acertou!','The square! You got it!','wave','square'],
+ ['Lio','E qual forma tem três pontinhas?','And which shape has three corners?','idle','triangle'],
+ ['Pip','O triângulo, muito bem!','The triangle, well done!','wave','triangle'],
+ ['Lio','E o círculo é redondinho!','And the circle is round!','idle','circle'],
+ ['Pip','Vamos bater palminhas pela descoberta!','Let us clap for our discovery!','clap'],
+ ['Lio','Até a próxima aventura, amiguinho!','See you on our next adventure, little friend!','wave']]]
+];
+export function shapesDraft(language='pt'){
+ const pt=language==='pt';
+ return {title:pt?'A Festa das Formas':'The Shape Party',
+ synopsis:pt?'Uma festa espera Lio e Pip, que procuram três formas e contam objetos pelo caminho.':'A party awaits Lio and Pip, who discover three shapes and count objects along the way.',
+ chapters:shapes.map(([world,br,en,lines])=>({world,title:pt?br:en,dialogue:lines.map(([speaker,p,e,action,effect='',count])=>({speaker,line:pt?p:e,action,effect,count}))}))};
+}

@@ -199,7 +199,7 @@ async function createAdventure(){
  say('Criando uma nova aventura original…');
  const ep=await (await post('/api/new-episode',{language:$('language').value,theme:$('episodeTheme').value,model:$('model').value})).json();
  loadEpisode(ep);$('quality').value='vector720';$('episodeTheme').value='';draw();await showAdventureHistory();
- say('Nova aventura pronta! Revise a história antes de gerar o MP4.');
+ say(ep.source==='original-library'?'Nova aventura original da biblioteca pronta, sem esperar o Ollama.':'Nova aventura pronta! Revise a história antes de gerar o MP4.');
 }
 $('generateMovie').onclick=()=>task(async()=>{
  if(!story.episodeId||story.episodeId===renderedAdventureId||story.language!==$('language').value||$('episodeTheme').value.trim())await createAdventure();

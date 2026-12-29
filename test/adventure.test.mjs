@@ -90,3 +90,39 @@ test('old archived rainbow is upgraded to 80 lines without changing the original
  assert.equal(old.scenes.length,40);assert.equal(improved.scenes.length,80);assert.equal(improved.episodeId,old.episodeId);
  assert.equal(improved.createdAt,old.createdAt);
 });
+
+import {shapesDraft} from '../original-adventures.mjs';
+import {repairModelDraft} from '../episode-director.mjs';
+test('second automatic adventure is a different full original episode and requires no Ollama',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'nexus-offline-'));
+ try{
+  const noModel=()=>{throw Error('Ollama must not be called for a fresh authored episode');};
+  const a=await newEpisode({language:'pt'},{dir,fetcher:noModel});
+  const b=await newEpisode({language:'pt'},{dir,fetcher:noModel});
+  assert.equal(b.title,'Lio e Pip — A Festa das Formas');
+  assert.equal(b.scenes.length,80);assert.equal(total(b),300);
+  assert.notEqual(a.episodeId,b.episodeId);assert.equal(isRepeated(b,[a]),false);
+  assert.equal(b.source,'original-library');
+  assert.equal((await readHistory(dir)).length,2);
+  for(const language of ['pt','en'])assert.equal(assembleEpisode(shapesDraft(language),{language}).scenes.length,80);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});
+test('model metadata repair handles aliases, missing effects, and reasonable repeated reactions without discarding the episode',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'nexus-repair-'));
+ try{
+  const d=shapesDraft('pt');d.title='Uma nova expedição';d.synopsis='Descobertas e amizade em uma viagem diferente.';
+  d.chapters.forEach((ch,i)=>ch.dialogue.forEach((s,j)=>{s.line='Descoberta número '+i+' etapa '+j+'!';}));
+  d.chapters[0].dialogue[0]={speaker:'lio',line:'Lio: Olha um peixinho!',action:'point',effect:'peixe',count:'1'};
+  d.chapters[0].dialogue[1]={speaker:'pip',line:'Que legal!',action:'smile',effect:'unknown'};
+  d.chapters[1].dialogue[1]={speaker:'Pip',line:'Que legal!'};
+  d.chapters[2].dialogue[0]={speaker:'Lio',line:'Abram os braços!',action:'abrir braços',effect:null};
+  let calls=0;
+  const ep=await newEpisode({language:'pt',theme:'expedição'},{dir,fetcher:async()=>{calls++;return {ok:true,json:async()=>({response:JSON.stringify(d)})};}});
+  assert.equal(calls,1);assert.equal(ep.source,'ollama');
+  assert.equal(ep.scenes[0].effect,'fish');assert.equal(ep.scenes[0].count,1);
+  assert.equal(ep.scenes[1].effect,'');assert.equal(ep.scenes[1].action,'idle');
+  assert.equal(ep.scenes[16].action,'open-arms');
+  assert.equal(ep.scenes.length,80);
+  assert.throws(()=>assembleEpisode({...repairModelDraft(d),chapters:[]},{modelOutput:true}),/exactly 10/);
+ }finally{await rm(dir,{recursive:true,force:true});}
+});

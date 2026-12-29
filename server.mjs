@@ -51,6 +51,7 @@ const server=http.createServer({requestTimeout:1200000},async(req,res)=>{
 try{
 if(req.headers.host!=='127.0.0.1:'+port && req.headers.host!=='localhost:'+port)return send(res,403,{error:'Local access only'});
 const url=new URL(req.url,origin),path=url.pathname;
+if(req.method==='GET'&&path==='/favicon.ico'){res.writeHead(204,{'Cache-Control':'public, max-age=86400'});return res.end();}
 if(path.startsWith('/api/storybook/'))return await storybookRoute(req,res,url,ffmpegPath(),converting||previewStatus().status==='running');
 if(req.method==='GET'&&/^\/storybook\/[a-z0-9-]+\.(webp|png|jpg)$/.test(path)){try{const b=await readFile(new URL('./public'+path,import.meta.url));res.writeHead(200,{'Content-Type':path.endsWith('.webp')?'image/webp':path.endsWith('.png')?'image/png':'image/jpeg','Cache-Control':'no-store'});return res.end(b);}catch{return send(res,404,{error:'Art asset not found'});}}
 if(req.method==='GET'&&path==='/api/production/engine')return send(res,200,{version:await productionVersion()});
