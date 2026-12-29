@@ -91,3 +91,7 @@ Start Nexus Voice Studio with `C:\Users\nobody\Downloads\projetos\ELEVEN-LABS-cL
 - The 40-scene educational film keeps the ten backgrounds, 300-second target and page turns, with more interactive call-and-response dialogue, playful reactions and speaking gestures. Speech is never cut to force the target; excessively slow takes may require shorter lines.
 - The exported audio now mixes dialogue and synchronized sound effects only. No continuous background music is generated. Older, already rendered MP4s are unchanged.
 - The voice model's actual delivery and render runtime must be confirmed on the Windows/AMD machine.
+
+### Startup troubleshooting after updating
+
+If the browser reports a dynamic module fetch failure, close only the Cartoon Studio terminal (not Voice Studio or other applications), run `git pull --ff-only` in the Cartoon Studio folder, and launch `START-STUDIO.bat` again. Then hard-refresh the browser (Ctrl+F5). The frontend now loads with the previous 2D server's existing module routes and checks the backend's voice-profile version before generating speech. A stale server is identified with a restart notice rather than a blank studio.
