@@ -1,7 +1,7 @@
 import {fiveMinuteMovie,fitFiveMinutes} from './five-minute.mjs';
 import {PAGE_SECONDS,chapterChanged,paintPageTurn} from './page-turn.mjs';
 import {loadStorybook,paintStorybook,paintCaptions} from './storybook.mjs';
-import {paintWorld,worldMotion,indoor} from './worlds.mjs';
+import {paintWorld,worldMotion,indoor,paintAdventure} from './worlds.mjs';
 import {demo,demoPt,colorsEpisode,normalize,total,at} from './story.mjs';
 import {episodes} from './library.mjs';
 import {paintEffects} from './effects.mjs';
@@ -26,7 +26,7 @@ function paintScene(ctx,s,i,local){
   if($('captions').checked)paintCaptions(ctx,s.line);
   return;
  }
-const action=actionFor(s),clap=clapAmount(s,local);if(!paintWorld(ctx,s.world||story.world))background(ctx,s.setting,story.title===colorsEpisode.title||s.setting!=='forest');worldMotion(ctx,s.world||story.world,local);
+const action=actionFor(s),clap=clapAmount(s,local);if(!paintAdventure(ctx,s.world||story.world,s.scenerySeed)&&!paintWorld(ctx,s.world||story.world))background(ctx,s.setting,story.title===colorsEpisode.title||s.setting!=='forest');worldMotion(ctx,s.world||story.world,local);
 ctx.save();const zoom=1+.035*(.5-.5*Math.cos(Math.min(1,local/Math.max(1,s.seconds))*Math.PI));ctx.translate(640,365);ctx.scale(zoom,zoom);ctx.translate(-640,-365);
 paintEffects(ctx,s,local);
 actor(ctx,405,435,'Lio',local,action==='clap'?'clap':s.speaker==='Lio'?action:'idle',s.speaker==='Lio'?mouthLevel(i,local):0,s.speaker==='Lio',clap);
@@ -183,7 +183,28 @@ $('engineStatus').textContent='Fast vector 2D ready · optional Storybook artwor
 $('cancelRender').onclick=()=>{cancelRequested=true;voiceAbort?.abort();$('cancelRender').disabled=true;say('Cancelling production…');};
 $('quality').onchange=async()=>{clearRaeaPreview();transitionCache=null;if($('quality').value.startsWith('storybook')&&!artReady){try{await loadStorybook();artReady=true;}catch(e){say(e.message);$('quality').value='vector720';}}draw();};
 
-$('generateMovie').onclick=()=>task(async()=>{const chosen=$('language').value;loadEpisode(fiveMinuteMovie(chosen));$('quality').value='vector720';draw();say('Five-minute educational movie: 10 connected chapters');await renderStorybook();});
-$('previewMovie').onclick=()=>task(async()=>{loadEpisode(fiveMinuteMovie($('language').value));$('quality').value='vector720';draw();say('Five-minute storyboard loaded: 10 chapters.');});
+// Preview creates and archives an original adventure. Render uses that exact
+// preview, so the story being reviewed is the story that gets exported.
+let renderedAdventureId=null;
+async function showAdventureHistory(){
+ const box=$('adventureHistory');try{
+  const response=await fetch('/api/episode-history',{cache:'no-store'});if(!response.ok)throw Error('Reinicie o Studio para ativar o histórico.');
+  const list=await response.json();box.replaceChildren();
+  if(!list.length)box.textContent='Nenhuma aventura nova ainda.';
+  for(const ep of list){const button=document.createElement('button');button.textContent=ep.title;button.title=new Date(ep.createdAt).toLocaleString();button.onclick=()=>task(async()=>{loadEpisode(ep);renderedAdventureId=null;$('quality').value='vector720';draw();say('Aventura recuperada do histórico.');});box.append(button);}
+ }catch(e){box.textContent=e.message;}
+}
+async function createAdventure(){
+ say('Criando uma nova aventura original…');
+ const ep=await (await post('/api/new-episode',{language:$('language').value,theme:$('episodeTheme').value,model:$('model').value})).json();
+ loadEpisode(ep);$('quality').value='vector720';$('episodeTheme').value='';draw();await showAdventureHistory();
+ say('Nova aventura pronta! Revise a história antes de gerar o MP4.');
+}
+$('generateMovie').onclick=()=>task(async()=>{
+ if(!story.episodeId||story.episodeId===renderedAdventureId||story.language!==$('language').value||$('episodeTheme').value.trim())await createAdventure();
+ $('quality').value='vector720';draw();await renderStorybook();renderedAdventureId=story.episodeId;
+});
+$('previewMovie').onclick=()=>task(createAdventure);
+showAdventureHistory();
 
 $('goldSample').onclick=()=>task(async()=>{const sample=fiveMinuteMovie($('language').value);sample.title='Lio & Pip — 8-second page-turn test';sample.movie=false;delete sample.targetSeconds;sample.scenes=[{...sample.scenes[0],seconds:4},{...sample.scenes[20],seconds:4,transition:'stars'}];loadEpisode(sample);$('quality').value='vector720';draw();await renderStorybook(true);});

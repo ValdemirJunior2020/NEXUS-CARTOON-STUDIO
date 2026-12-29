@@ -1,3 +1,4 @@
+import {paintAdventure,adventureWorlds} from './worlds.mjs';
 // Original pre-rendered 3D-look artwork + deterministic 2.5D compositing.
 // All positions are in a 1280x720 virtual stage, independent of export resolution.
 import {paintEffects} from './effects.mjs';
@@ -73,10 +74,10 @@ function sprite(c,name,x,foot,t,action,level,speaking,scene){
  c.restore();
 }
 export function paintStorybook(c,s,i,t,world,level=()=>0){
- world=resolvedWorld(s.world||world);const im=images.get(world);if(!im)return false;
+ world=s.world||world;const fresh=adventureWorlds.includes(world);if(!fresh)world=resolvedWorld(world);const im=images.get(world);if(!fresh&&!im)return false;
  const night=world==='bedroom',outside=!['playroom','bathroom','bedroom','greenhouse'].includes(world);
  c.save();const zoom=1.025+.012*ease(t/Math.max(1,s.seconds));const pan=Math.sin(t*.12)*5;
- c.translate(W/2+pan,H/2);c.scale(zoom,zoom);c.translate(-W/2,-H/2);c.drawImage(im,0,0,W,H);
+ c.translate(W/2+pan,H/2);c.scale(zoom,zoom);c.translate(-W/2,-H/2);if(fresh)paintAdventure(c,world,s.scenerySeed);else c.drawImage(im,0,0,W,H);
  if(outside)sky(c,t+i*2,s.effect==='airplane');
  if(s.effect==='fish'||s.effect==='frog')aquatic(c,t,s.effect);else if(!['airplane','birds'].includes(s.effect))paintEffects(c,s,t);
  particles(c,t,world);

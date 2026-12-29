@@ -95,3 +95,11 @@ Start Nexus Voice Studio with `C:\Users\nobody\Downloads\projetos\ELEVEN-LABS-cL
 ### Startup troubleshooting after updating
 
 If the browser reports a dynamic module fetch failure, close only the Cartoon Studio terminal (not Voice Studio or other applications), run `git pull --ff-only` in the Cartoon Studio folder, and launch `START-STUDIO.bat` again. Then hard-refresh the browser (Ctrl+F5). The frontend now loads with the previous 2D server's existing module routes and checks the backend's voice-profile version before generating speech. A stale server is identified with a restart notice rather than a blank studio.
+
+### Novas aventuras de cinco minutos
+
+- **Criar novo episódio / prévia** writes and archives an original adventure. Leave the theme empty for a new suggestion, or enter a theme, choose the language and local text model.
+- The first automatic adventure is **O Mistério do Arco-Íris** (available without Ollama); further adventures use the installed Ollama model. Invalid or substantially duplicated dialogue/title is rejected instead of silently replaying an old film. Review each AI-written storyboard for age suitability and factual accuracy.
+- **Gerar MP4 da aventura** renders the current preview at 720p/24 fps, or creates a new episode when no new preview is active. Use the history to intentionally reopen an earlier episode. Archives are stored as JSON under `exports/episode-history/` on your PC; earlier videos and the existing curated library are unchanged.
+- 18 new procedural 2D environment types, with persistent scene seeds and 10 distinct locations per episode. These are generated illustrations, not downloaded images or an external image-generation service. Original cast and page turns remain unchanged. The voices and no-background-music mix remain unchanged.
+- If Ollama is unavailable after the first adventure, start Ollama or select an installed text model and retry. No automatic fallback to the old film. Keep the episode archive when backing up or reinstalling the studio.

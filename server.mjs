@@ -1,3 +1,4 @@
+import {newEpisode,readHistory} from './episode-director.mjs';
 import {cartoonVoiceRequest} from './voice-profile.mjs';
 import {storybookRoute,storybookBusy} from './storybook-render.mjs';
 import {productionVersion,productionStatus,renderProduction} from './blender-production.mjs';
@@ -66,11 +67,13 @@ if(req.method==='GET'&&path==='/api/3d/status')return send(res,200,previewStatus
 if(req.method==='GET'&&path==='/api/3d/video'){if(previewStatus().status!=='done')return send(res,404,{error:'Preview not ready'});const video=await readFile(previewPath());res.writeHead(200,{'Content-Type':'video/mp4','Content-Length':video.length,'Cache-Control':'no-store'});return res.end(video);}
 if(req.method==='POST'&&path==='/api/3d/start'){if(![origin,'http://localhost:'+port].includes(req.headers.origin))return send(res,403,{error:'Local request required'});if(storybookBusy()||previewStatus().status==='running'||converting)return send(res,409,{error:'Renderer busy'});launchPreview(ffmpegPath(),await body(req)).catch(console.error);return send(res,202,{started:true});}
 if(req.method==='GET'&&staticFiles[path]){const f=staticFiles[path];let content;try{content=await readFile(new URL('./public/'+f,import.meta.url));}catch(e){if(e.code==='ENOENT')return send(res,404,{error:'Missing studio file: '+f+'. Run git pull and restart Cartoon Studio.'});throw e;}res.writeHead(200,{'Content-Type':mime[f.split('.').pop()],'Cache-Control':'no-store'});return res.end(content);}
+if(req.method==='GET'&&path==='/api/episode-history')return send(res,200,await readHistory());
 if(req.method==='GET'&&path==='/api/status'){let models=[];try{const r=await fetch('http://127.0.0.1:11434/api/tags',{signal:AbortSignal.timeout(2500)});if(r.ok)models=(await r.json()).models.map(x=>x.name);}catch{}let voice=false;try{const r=await fetch('http://127.0.0.1:8776/api/status',{signal:AbortSignal.timeout(3500)});voice=r.ok&&(await r.json()).ready===true;}catch{}return send(res,200,{models,platform:process.platform,voice,voiceProfileVersion:'expressive-v2'});}
 if(path==='/api/render-frames')return send(res,410,{error:'Canvas export disabled. Use RAEA.'});
 if(path==='/api/compress'&&req.method==='POST'){if(![origin,'http://localhost:'+port].includes(req.headers.origin)||!['video/webm','video/mp4'].includes(req.headers['content-type']?.split(';')[0]))return send(res,403,{error:'Invalid local video request'});return await compress(req,res);}
 if(req.method!=='POST'||(req.headers.origin&& ![origin,'http://localhost:'+port].includes(req.headers.origin))||!req.headers['content-type']?.startsWith('application/json'))return send(res,403,{error:'Invalid request'});
 const data=await body(req);
+if(path==='/api/new-episode')return send(res,200,await newEpisode(data));
 if(path==='/api/story'){
 const prompt='Create a family-friendly animated short. Return JSON only: {"title":"...","scenes":[{"setting":"forest|space|village","speaker":"Lio|Pip","line":"dialogue","seconds":6,"action":"walk|jump|wave|idle|clap"}]}. Use 3 to 8 scenes, short dialogue, language '+(data.language==='pt'?'Brazilian Portuguese (pt-BR), using everyday Brazilian vocabulary, never European Portuguese':'English')+'. Idea: '+String(data.idea||'').slice(0,2000);
 const r=await fetch('http://127.0.0.1:11434/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:String(data.model||'qwen3:8b'),prompt,format:'json',stream:false}),signal:AbortSignal.timeout(180000)});
