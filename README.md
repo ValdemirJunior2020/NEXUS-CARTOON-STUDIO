@@ -71,3 +71,14 @@ None of those external packages is automatically installed or invoked by Storybo
 - The main full-movie button renders one file, with the selected language. English uses the continuous original screenplay; Portuguese includes every original lesson, links between ten chapters and only one opening and ending. The separate ten-file batch is removed. Individual episode rendering is optional.
 - Storybook accepts up to 20 minutes and streams JPEG batches rather than retaining all frames. 60 FPS renders twice as many frames as 30 FPS, so start with 30 FPS.
 - New original transparent pose atlas was created with built-in image generation using the existing character atlas as identity reference: same character, proportions, lighting, three clapping positions (hands open, closer, touching), then extracted into six WebP files under public/storybook.
+
+## Fast Vector 2D — five-minute educational movie (current default)
+
+Start Nexus Voice Studio with `C:\Users\nobody\Downloads\projetos\ELEVEN-LABS-cLONE\START-AMD.bat`, then run `START-STUDIO.bat` from this repository and open http://127.0.0.1:43172.
+
+- **Render 8-second page-turn test** previews a genuine curved paper turn between two backgrounds without making voice requests.
+- **Generate 5-minute 2D movie** uses the selected English or Brazilian Portuguese language, 40 original short lesson scenes, 10 distinct vector sets, and nine 1.2-second turning pages. Production is 1280×720 at 24 FPS (7,200 frames), using the existing Canvas paths and FFmpeg streaming, not Blender or RAEA. This is SVG-style vector artwork rendered with Canvas, not SVG file export.
+- The original illustrated Storybook and optional 3D engines remain available via the quality selector. To use those with the new screenplay, preview the storyboard, select a quality, then export separately.
+- The voice timeline reserves room for each page turn and fits actual speech within 300 seconds without cutting dialogue. If all takes cannot fit, shorten the dialogue; the app reports the problem explicitly. Frame progress includes the estimated remaining frame-render time.
+- Cancel stops the 2D render; generated voice takes remain cached in the current browser session for retries. Closing or refreshing the page clears the in-memory cache. Completed frames are not yet checkpointed to disk for resume.
+- Final files save in `exports/storybook/` and can also be downloaded. Actual five-minute production speed and Qwen3-TTS voice quality must be verified on the target Windows/AMD computer.
